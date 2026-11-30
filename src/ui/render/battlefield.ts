@@ -444,8 +444,6 @@ export async function createBattlefield(scene: Scene, options: BattlefieldOption
       under.circle(r.x, r.y, r.size / 2).stroke({ width: 2, color: r.color, alpha: r.alpha });
 
     over.clear();
-    for (const s of f.sparks)
-      over.circle(s.x, s.y, 4 * s.scale + 1).fill({ color: s.color, alpha: s.alpha });
     for (const b of f.bolts) {
       if (b.magic) over.circle(b.x, b.y, 4.5).fill({ color: b.color });
       else {
@@ -531,9 +529,10 @@ export async function createBattlefield(scene: Scene, options: BattlefieldOption
       }
       used++;
       const sheet = vfxSheets[fx.id];
-      const k = vfxPixelScale(fx.size);
+      const k = vfxPixelScale(fx.size, sheet.scale);
       const flip = fx.flip && sheet.facesRight;
       s.texture = texture;
+      s.tint = fx.tint ?? 0xffffff;
       s.visible = true;
       s.anchor.set(sheet.anchor.x / sheet.frameWidth, sheet.anchor.y / sheet.frameHeight);
       s.scale.set(flip ? -k : k, k);

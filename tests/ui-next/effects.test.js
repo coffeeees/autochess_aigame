@@ -21,7 +21,7 @@ import {
   traitPalette,
 } from '../../src/ui/render/plan.ts';
 import { createTimeline } from '../../src/ui/render/timeline.ts';
-import { vfxDuration, vfxPixelScale } from '../../src/ui/art/vfx.ts';
+import { vfxDuration, vfxPixelScale, vfxSheets } from '../../src/ui/art/vfx.ts';
 import {
   createHealthCounter,
   countdownGap,
@@ -329,7 +329,7 @@ test('움직임 줄이기: 돌진·흔들림·불꽃 없이 숫자와 고리만'
   );
   const f = tl.frame(1000);
   a.equal(f.numbers.length, 1);
-  a.equal(f.sparks.length, 0);
+  a.equal(f.sheets.length, 0);
   a.equal(f.units.size, 0);
 });
 
@@ -402,6 +402,61 @@ test('픽셀 시트 연출(pixelfx): 근접 적중은 치는 방향의 불꽃, �
   a.equal(f.rings.length, 1);
   a.equal(vfxPixelScale(100), 2);
   a.equal(vfxPixelScale(20), 1);
+});
+
+test('픽셀 시트 연출(pixelfx): 치명타는 치는 방향의 별 섬광, 시전은 특성 색 마나 폭발, 움직임 줄이기는 예전 고리', () => {
+  const close = units.map((u) => (u.uid === 2 ? { ...u, stats: { RNG: 1 } } : u));
+  const crit = (source, target, list = close) =>
+    plan(
+      [{ kind: 'damage', source, target, amount: 40, critical: true, attackKind: 'basic' }],
+      list,
+    );
+  const sheetsOf = (f) => f.sheets.map((x) => [x.id, x.x, x.y, x.flip]);
+  // 근접 치명타: 일반 불꽃 없이 crit-hit 하나, 오른쪽 적이 치면 반전
+  const tl = createTimeline({ random: () => 0.5 });
+  tl.consume(crit(1, 2), context());
+  a.deepEqual(sheetsOf(tl.frame(1000)), [['critHit', cell(28).x, cell(28).y, false]]);
+  a.equal(tl.frame(1000).rings.length, 0, '금색 고리 대신 시트');
+  a.equal(tl.frame(1000 + vfxDuration('critHit') + 1).sheets.length, 0);
+  tl.consume(crit(2, 1), context({ now: 3000 }));
+  a.deepEqual(sheetsOf(tl.frame(3000)), [['critHit', cell(27).x, cell(27).y, true]]);
+  // 원거리 치명타: 탄이 도착한 뒤 맞은 칸에(C05는 왼쪽 칸이라 반전 없음)
+  const ranged = createTimeline({ random: () => 0.5 });
+  const cmds = plan(
+    [{ kind: 'damage', source: 3, target: 2, amount: 40, critical: true, attackKind: 'skill' }],
+    units,
+  );
+  ranged.consume(cmds, context());
+  const flight = flightMs(cell(28).x - cell(32).x, cell(28).y - cell(32).y, 1);
+  a.equal(ranged.frame(1000).sheets.length, 0);
+  a.deepEqual(sheetsOf(ranged.frame(1000 + flight + 1)), [
+    ['critHit', cell(28).x, cell(28).y, false],
+  ]);
+  // 시전: 시전자 칸에 특성 색으로 물든 마나 폭발, 빛 번짐은 그대로
+  const cast = createTimeline({ random: () => 0.5 });
+  const [skill] = plan([{ kind: 'skill', source: 3 }], units);
+  cast.consume([skill], context());
+  const f = cast.frame(1000);
+  a.deepEqual(
+    f.sheets.map((x) => [x.id, x.x, x.y, x.tint]),
+    [['manaBurst', cell(32).x, cell(32).y, effectStyle(skill.sourceTrait).color]],
+  );
+  a.equal(f.rings.length, 0);
+  a.equal(cast.frame(1100).glows.length, 1);
+  a.equal(vfxDuration('manaBurst'), (55 / 30) * 1000);
+  // 마나 폭발은 고리가 커서 반 크기(칸 85px → 1배, 100px → 1배, 180px → 2배)
+  a.equal(vfxPixelScale(85, vfxSheets.manaBurst.scale), 1);
+  a.equal(vfxPixelScale(180, vfxSheets.manaBurst.scale), 2);
+  a.equal(vfxSheets.manaBurst.tinted, true);
+  // 움직임 줄이기: 시트 없이 금색 치명타 고리와 시전 고리
+  const calm = createTimeline({ random: () => 0.5, reduced: () => true });
+  calm.consume([...crit(1, 2), skill], context());
+  const g = calm.frame(1000);
+  a.equal(g.sheets.length, 0);
+  a.deepEqual(
+    g.rings.map((r) => r.color).sort(),
+    ['#f4ce71', effectStyle(skill.sourceTrait).color].sort(),
+  );
 });
 
 test('연출을 읽어도 시드 전투의 결과·무작위·아이템 발동·피해 합계는 그대로', () => {
