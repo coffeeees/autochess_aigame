@@ -33,6 +33,8 @@
   `stage.ts`(게임 화면을 열 때 만드는 PixiJS 장면: 안개 배경 cover·보드 contain·격자 디버그 `?grid`·유닛·연출 레이어, 동적 import),
   `battlefield.ts`(장면 위에 전투 유닛·연출을 그림). 연출은 전투 상태를 읽기만 한다. 화면 연출 신호는 저장소의 `cues`
   (`ScreenCues.tsx`가 재생 후 `doneCue`), 전투 끝 장면은 `finishing`. 연출 시간은 `presentation` 환경을 줄 때만 켜진다(테스트는 끔).
+  픽셀 연출(v0.27.0~): pixelfx(MIT) 효과를 `tools/bake-vfx.mjs --pixelfx <pixelfx 경로>`가 `docs/specs/vfx-bake.json`대로 시트로 굽고(`src/ui/art/vfx-sheets.generated.ts`, 손으로 고치지 않음),
+  `convert-images.py`가 `public/assets/vfx/`에 무손실 WebP로. 스킬·상태이상별 연출은 `render/skill-vfx.ts`, 상태이상 연출 정보는 `core/combat/vfx-events.js`. 움직임 줄이기에서는 예전 연출.
 - 증강: `augments.js`의 54종(`hold`면 추첨 제외, 지금은 없음). v0.15.18의 36종은 v0.17.0에서 지웠다. G13 쌍둥이 전술이 있으면 같은 캐릭터 전장 2명(`sameUnitLimit`).
   효과는 ID가 아니라 `effect` 필드로 판정한다(`combat/augment-effects.js`). 원정 중 상태(지연 보상·투자·무료 새로고침·분신 지정)는 `augment-run.js`와 `state.augmentRun`.
   밸런스 자동 시뮬레이션: `node tools/balance-sim.mjs --seeds 8 --part base|S|G|P --out x.json`(고정 규칙 봇, 브라우저 플레이와 구분해 기록).
