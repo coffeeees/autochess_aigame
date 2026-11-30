@@ -18,6 +18,7 @@ import { portraitOf, spriteOf } from '../art/characters.ts';
 import { combatant, costColor } from '../data.ts';
 import { plan, type CombatEvent, type PlanUnit } from './plan.ts';
 import { createTimeline, type Frame, type Point } from './timeline.ts';
+import { type VfxId, vfxPixelScale, vfxSheets } from '../art/vfx.ts';
 
 const FONT = 'Pretendard, system-ui, sans-serif';
 
@@ -138,6 +139,39 @@ async function spriteFrames(id: string) {
         }),
     ),
   };
+}
+
+/** 픽셀 연출 시트(art/vfx.ts)의 프레임 텍스처. 불러오는 중이면 null(그 프레임은 건너뜀) */
+const vfxFrames = new Map<VfxId, Texture[] | null>();
+function vfxFrame(id: VfxId, index: number): Texture | null {
+  if (!vfxFrames.has(id)) {
+    vfxFrames.set(id, null);
+    const sheet = vfxSheets[id];
+    const img = new Image();
+    img.onload = () => {
+      const base = Texture.from(img);
+      base.source.scaleMode = 'nearest';
+      vfxFrames.set(
+        id,
+        Array.from(
+          { length: sheet.frames },
+          (_, i) =>
+            new Texture({
+              source: base.source,
+              frame: new Rectangle(
+                (i % sheet.columns) * sheet.frameWidth,
+                Math.floor(i / sheet.columns) * sheet.frameHeight,
+                sheet.frameWidth,
+                sheet.frameHeight,
+              ),
+            }),
+        ),
+      );
+    };
+    img.onerror = () => vfxFrames.delete(id);
+    img.src = sheet.src;
+  }
+  return vfxFrames.get(id)?.[index] ?? null;
 }
 
 /** 캐릭터 한 명의 그림 묶음 */
@@ -271,10 +305,13 @@ export async function createBattlefield(scene: Scene, options: BattlefieldOption
   const unitsLayer = new Container();
   const over = new Graphics();
   const lightLayer = new Container();
+  const sheetLayer = new Container();
   const textLayer = new Container();
   scene.layers.vfxUnder.addChild(under);
   scene.layers.units.addChild(unitsLayer);
-  scene.layers.vfx.addChild(lightLayer, over, textLayer);
+  scene.layers.vfx.addChild(lightLayer, over, sheetLayer, textLayer);
+  // 연출이 시작되기 전에 시트를 미리 불러 둔다
+  for (const id of Object.keys(vfxSheets) as VfxId[]) vfxFrame(id, 0);
 
   // 부드러운 빛: 흰 원형 그라데이션 하나를 색만 바꿔 여러 번 쓴다
   const glowCanvas = document.createElement('canvas');
@@ -289,6 +326,7 @@ export async function createBattlefield(scene: Scene, options: BattlefieldOption
   }
   const glowTexture = Texture.from(glowCanvas);
   const lights: Sprite[] = [];
+  const sheetSprites: Sprite[] = [];
   const texts: { tag: Text; value: Text; box: Container }[] = [];
 
   const cell = (pos: number | undefined): Point | undefined =>
@@ -480,6 +518,29 @@ export async function createBattlefield(scene: Scene, options: BattlefieldOption
     });
     for (let i = f.lights.length; i < lights.length; i++) lights[i].visible = false;
 
+    // 픽셀 연출 시트(정수 배율로 도트를 선명하게)
+    let used = 0;
+    for (const fx of f.sheets) {
+      const texture = vfxFrame(fx.id, fx.frame);
+      if (!texture) continue;
+      let s = sheetSprites[used];
+      if (!s) {
+        s = new Sprite();
+        sheetLayer.addChild(s);
+        sheetSprites[used] = s;
+      }
+      used++;
+      const sheet = vfxSheets[fx.id];
+      const k = vfxPixelScale(fx.size);
+      const flip = fx.flip && sheet.facesRight;
+      s.texture = texture;
+      s.visible = true;
+      s.anchor.set(sheet.anchor.x / sheet.frameWidth, sheet.anchor.y / sheet.frameHeight);
+      s.scale.set(flip ? -k : k, k);
+      s.position.set(Math.round(fx.x), Math.round(fx.y));
+    }
+    for (let i = used; i < sheetSprites.length; i++) sheetSprites[i].visible = false;
+
     // 피해 숫자
     f.numbers.forEach((n, i) => {
       const t = textAt(i);
@@ -555,7 +616,7 @@ export async function createBattlefield(scene: Scene, options: BattlefieldOption
       ticker?.remove(tick);
       if (paused) ticker?.start();
       // 이 전투가 장면에 붙인 것만 뗀다(배경·보드는 장면 것)
-      for (const c of [under, unitsLayer, lightLayer, over, textLayer]) {
+      for (const c of [under, unitsLayer, lightLayer, over, sheetLayer, textLayer]) {
         if (c.destroyed) continue;
         c.removeFromParent();
         c.destroy({ children: true });

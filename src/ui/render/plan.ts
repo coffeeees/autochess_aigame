@@ -50,7 +50,14 @@ export const pixelThemes = {
 export type PixelTheme = keyof typeof pixelThemes;
 
 /** 동시에 살아 있을 수 있는 픽셀 연출 수(pixel-vfx.js limits) */
-export const pixelLimits = { particles: 720, shots: 64, bursts: 48, chains: 24 } as const;
+export const pixelLimits = {
+  particles: 720,
+  shots: 64,
+  bursts: 48,
+  chains: 24,
+  // 스프라이트 시트 연출(근접 불꽃·사망 연기)
+  sheets: 48,
+} as const;
 
 export type Tone =
   | 'dot'

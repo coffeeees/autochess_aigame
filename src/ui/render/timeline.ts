@@ -13,6 +13,7 @@ import {
   pixelMapping,
   pixelThemes,
 } from './plan.ts';
+import { type VfxId, vfxDuration, vfxSheets } from '../art/vfx.ts';
 
 /** 화면 좌표의 칸 중심과 칸 크기 */
 export interface Point {
@@ -125,6 +126,17 @@ interface Chain {
   hits: boolean[];
   life: number;
 }
+/** 스프라이트 시트 연출(art/vfx.ts: 근접 불꽃·사망 연기) */
+interface SheetFx {
+  id: VfxId;
+  x: number;
+  y: number;
+  /** 칸 폭(그릴 배율 기준) */
+  size: number;
+  flip: boolean;
+  born: number;
+  life: number;
+}
 interface Job {
   at: number;
   run: () => void;
@@ -155,6 +167,8 @@ export interface Frame {
   lights: { x: number; y: number; radius: number; color: string; alpha: number }[];
   /** 불투명한 네모 픽셀 */
   pixels: { x: number; y: number; size: number; color: string }[];
+  /** 스프라이트 시트 연출: 기준점(x, y), 지금 프레임 번호, 칸 폭, 좌우 반전 */
+  sheets: { id: VfxId; x: number; y: number; frame: number; size: number; flip: boolean }[];
   /** 캐릭터별 움직임: 피격 흔들림·돌진·사망 */
   units: Map<number, { dx: number; dy: number; scale: number; bright: number; dying?: number }>;
 }
@@ -204,6 +218,7 @@ export function createTimeline(options: TimelineOptions = {}) {
   let shots: Shot[] = [];
   let chains: Chain[] = [];
   let jobs: Job[] = [];
+  let sheets: SheetFx[] = [];
   const hits = new Map<number, { born: number; life: number }>();
   const lunges = new Map<number, { born: number; life: number; dx: number; dy: number }>();
   const deaths = new Map<number, { at: number; life: number }>();
@@ -359,9 +374,25 @@ export function createTimeline(options: TimelineOptions = {}) {
     });
   }
 
-  function die(uid: number, delay: number, now: number) {
+  /** 시트 연출 하나(재생 속도는 픽셀 폭발처럼 배속의 제곱근) */
+  function sheet(id: VfxId, p: Point, at: number, flip = false) {
+    if (sheets.length >= pixelLimits.sheets) sheets.shift();
+    sheets.push({
+      id,
+      x: p.x,
+      y: p.y,
+      size: p.w,
+      flip,
+      born: at,
+      life: vfxDuration(id) / Math.sqrt(speed),
+    });
+  }
+
+  function die(uid: number, delay: number, now: number, p: Point) {
     if (deaths.has(uid)) return;
     deaths.set(uid, { at: now + delay, life: durations.death(speed, reduced()) });
+    // 쓰러지기 시작할 때 연기가 터진다(움직임 줄이기에서는 예전처럼 흐려지기만)
+    if (!reduced()) sheet('poof', p, now + delay);
   }
 
   /** 이번 스냅샷의 연출 명령을 받는다(battle-view.js consume). */
@@ -443,8 +474,11 @@ export function createTimeline(options: TimelineOptions = {}) {
             dy: (dy / len) * step,
           });
         }
-        if (!custom && isAttack && !c.ranged && c.amount > 0)
-          pulse(to, 'slash', effectStyle(c.sourceTrait).color, now);
+        // 근접 적중: 픽셀 불꽃(hit-spark, 치는 방향으로). 움직임 줄이기에서는 예전 고리
+        if (!custom && isAttack && !c.ranged && c.amount > 0) {
+          if (reduced()) pulse(to, 'slash', effectStyle(c.sourceTrait).color, now);
+          else sheet('hitSpark', to, now, from.x > to.x);
+        }
         if (c.target !== undefined)
           delays.set(c.target, Math.max(delays.get(c.target) || 0, delay));
         if (custom) playPixel(c, from, to, delay, now, () => impact(c, ctx, now + delay));
@@ -467,9 +501,9 @@ export function createTimeline(options: TimelineOptions = {}) {
       } else if (c.kind === 'cast') skillEffect(c, ctx, now);
       else if (c.kind === 'spawn') pulse(ctx.point(c.target, c.targetPos), 'spawn', '#d7c18d', now);
       else if (c.kind === 'death' && c.target !== undefined)
-        die(c.target, delays.get(c.target) || 0, now);
+        die(c.target, delays.get(c.target) || 0, now, ctx.point(c.target, c.targetPos));
     }
-    for (const uid of dead) die(uid, delays.get(uid) || 0, now);
+    for (const uid of dead) die(uid, delays.get(uid) || 0, now, ctx.point(uid, undefined));
   }
 
   function lightningPath(a: Point, b: Point, elapsed: number, tempo: number, i: number) {
@@ -512,6 +546,7 @@ export function createTimeline(options: TimelineOptions = {}) {
       lightning: [],
       lights: [],
       pixels: [],
+      sheets: [],
       units: new Map(),
     };
     const unit = (uid: number) => {
@@ -598,6 +633,21 @@ export function createTimeline(options: TimelineOptions = {}) {
         scale: Math.max(0.65, Math.min(1.2, (shot.source.w || 90) / 100)),
         bar: pixelThemes[shot.theme].bar,
         core: pixelThemes[shot.theme].core,
+      });
+    }
+
+    // 스프라이트 시트 연출(시작 전인 것은 기다린다)
+    sheets = sheets.filter((fx) => now - fx.born < fx.life);
+    for (const fx of sheets) {
+      if (now < fx.born) continue;
+      const count = vfxSheets[fx.id].frames;
+      out.sheets.push({
+        id: fx.id,
+        x: fx.x,
+        y: fx.y,
+        size: fx.size,
+        flip: fx.flip,
+        frame: Math.min(count - 1, Math.floor(((now - fx.born) / fx.life) * count)),
       });
     }
 
@@ -761,6 +811,7 @@ export function createTimeline(options: TimelineOptions = {}) {
     shots = [];
     chains = [];
     jobs = [];
+    sheets = [];
     hits.clear();
     lunges.clear();
     for (const [uid, d] of deaths) deaths.set(uid, { at: -Infinity, life: d.life });
@@ -791,6 +842,7 @@ export function createTimeline(options: TimelineOptions = {}) {
           shots.length +
           chains.length +
           jobs.length +
+          sheets.length +
           hits.size +
           lunges.size >
         0
