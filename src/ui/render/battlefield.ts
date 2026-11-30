@@ -444,18 +444,6 @@ export async function createBattlefield(scene: Scene, options: BattlefieldOption
       under.circle(r.x, r.y, r.size / 2).stroke({ width: 2, color: r.color, alpha: r.alpha });
 
     over.clear();
-    for (const b of f.bolts) {
-      if (b.magic) over.circle(b.x, b.y, 4.5).fill({ color: b.color });
-      else {
-        const cos = Math.cos(b.angle);
-        const sin = Math.sin(b.angle);
-        over
-          .moveTo(b.x - cos * 10, b.y - sin * 10)
-          .lineTo(b.x + cos * 9, b.y + sin * 9)
-          .stroke({ width: 3, color: b.color, cap: 'round' });
-      }
-      if (b.item) over.circle(b.x, b.y, 7).stroke({ width: 1, color: '#e8ce81', alpha: 0.8 });
-    }
     for (const l of f.lightning) {
       for (const [w, color] of [
         [7, '#FFAD29'],
@@ -489,13 +477,6 @@ export async function createBattlefield(scene: Scene, options: BattlefieldOption
         [-15, -4, 31, 8, '#AAB2C0'],
         [-12, -2, 25, 4, '#EFF3FA'],
       ]);
-    for (const s of f.shots) {
-      const k = s.scale;
-      bar(s.x, s.y, s.angle, [
-        [-Math.round(16 * k), -Math.round(4 * k), Math.round(32 * k), Math.round(8 * k), s.bar],
-        [-Math.round(13 * k), -1, Math.round(26 * k), 2, s.core],
-      ]);
-    }
     for (const p of f.pixels) over.rect(p.x, p.y, p.size, p.size).fill({ color: p.color });
 
     // 빛(더하기 혼합)

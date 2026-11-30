@@ -52,7 +52,6 @@ export type PixelTheme = keyof typeof pixelThemes;
 /** 동시에 살아 있을 수 있는 픽셀 연출 수(pixel-vfx.js limits) */
 export const pixelLimits = {
   particles: 720,
-  shots: 64,
   bursts: 48,
   chains: 24,
   // 스프라이트 시트 연출(적중·시전·투사체·사망 등)

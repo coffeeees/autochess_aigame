@@ -64,15 +64,6 @@ interface Glow {
   born: number;
   life: number;
 }
-interface Bolt {
-  from: Point;
-  to: Point;
-  color: string;
-  magic: boolean;
-  item: boolean;
-  born: number;
-  life: number;
-}
 interface Burst {
   x: number;
   y: number;
@@ -94,16 +85,6 @@ interface Particle {
   life: number;
   tempo: number;
   burst: Burst;
-}
-interface Shot {
-  source: Point;
-  target: Point;
-  theme: PixelTheme;
-  hit: boolean;
-  born: number;
-  duration: number;
-  speed: number;
-  onImpact?: () => void;
 }
 interface Chain {
   source: Point;
@@ -162,9 +143,6 @@ export interface Frame {
   }[];
   rings: { x: number; y: number; size: number; color: string; alpha: number }[];
   glows: { x: number; y: number; w: number; h: number; color: string; alpha: number }[];
-  bolts: { x: number; y: number; angle: number; color: string; magic: boolean; item: boolean }[];
-  /** 픽셀 탄(회색·노랑): 막대 + 심 */
-  shots: { x: number; y: number; angle: number; scale: number; bar: string; core: string }[];
   /** 연쇄 번개 비행체 */
   chainBolts: { x: number; y: number; angle: number }[];
   /** 연쇄 번개 줄기(계단 모양 꺾은선) */
@@ -229,10 +207,8 @@ export function createTimeline(options: TimelineOptions = {}) {
   let numbers: FloatingNumber[] = [];
   let rings: Ring[] = [];
   let glows: Glow[] = [];
-  let bolts: Bolt[] = [];
   let bursts: Burst[] = [];
   let particles: Particle[] = [];
-  let shots: Shot[] = [];
   let chains: Chain[] = [];
   let jobs: Job[] = [];
   let sheets: SheetFx[] = [];
@@ -360,39 +336,15 @@ export function createTimeline(options: TimelineOptions = {}) {
     });
   }
 
-  function playPixel(
-    c: Command,
-    source: Point,
-    target: Point,
-    duration: number,
-    now: number,
-    onImpact?: () => void,
-  ) {
+  /** 움직임 줄이기의 픽셀 폭발(원거리 기본 공격은 출발·도착, C01 스킬은 도착만). 날아가는 탄은 없다 */
+  function playPixel(c: Command, source: Point, target: Point, now: number, onImpact?: () => void) {
     const mode = pixelMapping(c);
     if (!mode) return;
-    if (!mode.flight) {
+    if (mode.flight) burst(source, mode.theme, 'launch', now, speed);
+    if (mode.hit || !mode.flight) {
       burst(target, mode.theme, 'impact', now, speed);
       onImpact?.();
-      return;
     }
-    burst(source, mode.theme, 'launch', now, speed);
-    if (reduced() || shots.length >= pixelLimits.shots) {
-      if (mode.hit) {
-        burst(target, mode.theme, 'impact', now, speed);
-        onImpact?.();
-      }
-      return;
-    }
-    shots.push({
-      source: { ...source },
-      target: { ...target },
-      theme: mode.theme,
-      hit: mode.hit,
-      born: now,
-      duration: Math.max(1, duration),
-      speed,
-      onImpact,
-    });
   }
 
   /** 색 지정 → 실제 색('trait'은 시전자 특성 색) */
@@ -524,7 +476,7 @@ export function createTimeline(options: TimelineOptions = {}) {
     }
     if (!custom && isAttack && !c.ranged && c.amount > 0 && !c.critical)
       pulse(to, 'slash', effectStyle(c.sourceTrait).color, now);
-    if (custom) playPixel(c, from, to, 0, now, () => impact(c, ctx, now));
+    if (custom) playPixel(c, from, to, now, () => impact(c, ctx, now));
     else impact(c, ctx, now);
   }
 
@@ -586,7 +538,7 @@ export function createTimeline(options: TimelineOptions = {}) {
           const to = ctx.cell(c.targetPos) ?? ctx.point(c.target, c.targetPos);
           const flight = flightMs(to.x - from.x, to.y - from.y, speed);
           // 빗나간 화살은 날아가기만 하고 적중 연출은 없다
-          if (reduced()) playPixel(c, from, to, flight, now);
+          if (reduced()) playPixel(c, from, to, now);
           else sheet('arrow', from, now, { to, life: flight });
         }
         const p = ctx.point(c.target, c.targetPos);
@@ -644,8 +596,6 @@ export function createTimeline(options: TimelineOptions = {}) {
       numbers: [],
       rings: [],
       glows: [],
-      bolts: [],
-      shots: [],
       chainBolts: [],
       lightning: [],
       lights: [],
@@ -695,15 +645,6 @@ export function createTimeline(options: TimelineOptions = {}) {
     }
     chains = chains.filter((c) => now - c.born < c.life);
 
-    // 픽셀 탄 도착
-    for (const shot of [...shots]) {
-      if (now - shot.born < shot.duration) continue;
-      shots.splice(shots.indexOf(shot), 1);
-      if (shot.hit) {
-        burst(shot.target, shot.theme, 'impact', now, shot.speed);
-        shot.onImpact?.();
-      }
-    }
     particles = particles.filter((d) => now - d.born < d.life);
     const surviving = new Map<Burst, number>();
     for (const d of particles) surviving.set(d.burst, (surviving.get(d.burst) || 0) + 1);
@@ -728,20 +669,6 @@ export function createTimeline(options: TimelineOptions = {}) {
       out.lights.push({ x, y, radius: d.size * 2.2, color: d.glow, alpha: 0.18 });
       out.pixels.push({ x, y, size: d.size, color: d.color });
     }
-    for (const shot of shots) {
-      const progress = Math.min(1, (now - shot.born) / shot.duration);
-      const dx = shot.target.x - shot.source.x;
-      const dy = shot.target.y - shot.source.y;
-      out.shots.push({
-        x: Math.round(shot.source.x + dx * progress),
-        y: Math.round(shot.source.y + dy * progress),
-        angle: Math.atan2(dy, dx),
-        scale: Math.max(0.65, Math.min(1.2, (shot.source.w || 90) / 100)),
-        bar: pixelThemes[shot.theme].bar,
-        core: pixelThemes[shot.theme].core,
-      });
-    }
-
     // 스프라이트 시트 연출(시작 전인 것은 기다린다). 반복 시트는 시간으로, 한 번 재생은 진행률로 프레임을 고른다
     const pushSheet = (fx: SheetFx) => {
       if (now < fx.born) return;
@@ -769,20 +696,6 @@ export function createTimeline(options: TimelineOptions = {}) {
     for (const [key, fx] of statuses) {
       if (now - fx.born >= fx.life) statuses.delete(key);
       else pushSheet(fx);
-    }
-
-    // 일반 투사체
-    bolts = bolts.filter((b) => now - b.born < b.life);
-    for (const b of bolts) {
-      const p = Math.max(0, (now - b.born) / b.life);
-      out.bolts.push({
-        x: b.from.x + (b.to.x - b.from.x) * p,
-        y: b.from.y + (b.to.y - b.from.y) * p,
-        angle: Math.atan2(b.to.y - b.from.y, b.to.x - b.from.x),
-        color: b.color,
-        magic: b.magic,
-        item: b.item,
-      });
     }
 
     // 피해 숫자(나타남 → 위로 떠오름 → 사라짐)
@@ -913,10 +826,8 @@ export function createTimeline(options: TimelineOptions = {}) {
     numbers = [];
     rings = [];
     glows = [];
-    bolts = [];
     bursts = [];
     particles = [];
-    shots = [];
     chains = [];
     jobs = [];
     sheets = [];
@@ -945,9 +856,7 @@ export function createTimeline(options: TimelineOptions = {}) {
         numbers.length +
           rings.length +
           glows.length +
-          bolts.length +
           particles.length +
-          shots.length +
           chains.length +
           jobs.length +
           sheets.length +
