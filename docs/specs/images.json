@@ -70,5 +70,23 @@
       644
     ],
     "mode": "lossless"
+  },
+  "vfx/crit-hit.webp": {
+    "source": "assets-src/images/vfx/crit-hit.png",
+    "sourceSha256": "9badedbedfd7dbfcdd1f368f537eef3d80f9ad8bb83406e450ffe9cb23597d9a",
+    "size": [
+      1080,
+      816
+    ],
+    "mode": "lossless"
+  },
+  "vfx/mana-burst.webp": {
+    "source": "assets-src/images/vfx/mana-burst.png",
+    "sourceSha256": "d6740a2cc33e831adf57f8f7f4d96b7f325bf756e72912f845a16d83884c6c79",
+    "size": [
+      1456,
+      1200
+    ],
+    "mode": "lossless"
   }
 }

@@ -63,15 +63,6 @@ interface Glow {
   born: number;
   life: number;
 }
-interface Spark {
-  x: number;
-  y: number;
-  dx: number;
-  dy: number;
-  color: string;
-  born: number;
-  life: number;
-}
 interface Bolt {
   from: Point;
   to: Point;
@@ -134,6 +125,8 @@ interface SheetFx {
   /** 칸 폭(그릴 배율 기준) */
   size: number;
   flip: boolean;
+  /** 색 입히기(회색 시트) */
+  tint?: string;
   born: number;
   life: number;
 }
@@ -155,7 +148,6 @@ export interface Frame {
   }[];
   rings: { x: number; y: number; size: number; color: string; alpha: number }[];
   glows: { x: number; y: number; w: number; h: number; color: string; alpha: number }[];
-  sparks: { x: number; y: number; color: string; alpha: number; scale: number }[];
   bolts: { x: number; y: number; angle: number; color: string; magic: boolean; item: boolean }[];
   /** 픽셀 탄(회색·노랑): 막대 + 심 */
   shots: { x: number; y: number; angle: number; scale: number; bar: string; core: string }[];
@@ -168,7 +160,15 @@ export interface Frame {
   /** 불투명한 네모 픽셀 */
   pixels: { x: number; y: number; size: number; color: string }[];
   /** 스프라이트 시트 연출: 기준점(x, y), 지금 프레임 번호, 칸 폭, 좌우 반전 */
-  sheets: { id: VfxId; x: number; y: number; frame: number; size: number; flip: boolean }[];
+  sheets: {
+    id: VfxId;
+    x: number;
+    y: number;
+    frame: number;
+    size: number;
+    flip: boolean;
+    tint?: string;
+  }[];
   /** 캐릭터별 움직임: 피격 흔들림·돌진·사망 */
   units: Map<number, { dx: number; dy: number; scale: number; bright: number; dying?: number }>;
 }
@@ -211,7 +211,6 @@ export function createTimeline(options: TimelineOptions = {}) {
   let numbers: FloatingNumber[] = [];
   let rings: Ring[] = [];
   let glows: Glow[] = [];
-  let sparks: Spark[] = [];
   let bolts: Bolt[] = [];
   let bursts: Burst[] = [];
   let particles: Particle[] = [];
@@ -307,15 +306,24 @@ export function createTimeline(options: TimelineOptions = {}) {
   function impact(c: Command, ctx: ConsumeContext, now: number) {
     if (c.target !== undefined && !deaths.has(c.target) && !reduced())
       hits.set(c.target, { born: now, life: durations.hit(speed) });
-    figure(c, ctx.point(c.target, c.targetPos), now);
-    if (c.critical && !pixelMapping(c))
-      pulse(ctx.point(c.target, c.targetPos), 'critical', '#f4ce71', now);
+    const p = ctx.point(c.target, c.targetPos);
+    figure(c, p, now);
+    // 치명타: 톱니 별 섬광(crit-hit, 치는 방향으로). 움직임 줄이기에서는 예전 금색 고리
+    if (c.critical && !pixelMapping(c)) {
+      if (reduced()) pulse(p, 'critical', '#f4ce71', now);
+      else {
+        const from = ctx.point(c.source, c.sourcePos);
+        sheet('critHit', p, now, c.source !== c.target && from.x > p.x);
+      }
+    }
   }
 
   function skillEffect(c: Command, ctx: ConsumeContext, now: number) {
     const style = effectStyle(c.sourceTrait);
     const p = ctx.point(c.source, c.sourcePos);
-    pulse(p, 'cast', style.color, now);
+    // 시전: 특성 색으로 물든 마나 폭발(mana-burst). 움직임 줄이기에서는 예전 고리
+    if (reduced()) pulse(p, 'cast', style.color, now);
+    else sheet('manaBurst', p, now, false, style.color);
     glows.push({
       ...p,
       w: p.w * 1.7,
@@ -324,19 +332,6 @@ export function createTimeline(options: TimelineOptions = {}) {
       born: now,
       life: durations.castGlow(speed),
     });
-    if (reduced()) return;
-    for (let i = 0; i < 5; i++) {
-      const angle = (Math.PI * 2 * i) / 5 - Math.PI / 2;
-      sparks.push({
-        x: p.x,
-        y: p.y,
-        dx: Math.cos(angle) * p.w * 0.8,
-        dy: Math.sin(angle) * p.w * 0.8,
-        color: style.color,
-        born: now,
-        life: durations.castSpark(speed),
-      });
-    }
   }
 
   function playPixel(
@@ -375,7 +370,7 @@ export function createTimeline(options: TimelineOptions = {}) {
   }
 
   /** 시트 연출 하나(재생 속도는 픽셀 폭발처럼 배속의 제곱근) */
-  function sheet(id: VfxId, p: Point, at: number, flip = false) {
+  function sheet(id: VfxId, p: Point, at: number, flip = false, tint?: string) {
     if (sheets.length >= pixelLimits.sheets) sheets.shift();
     sheets.push({
       id,
@@ -383,6 +378,7 @@ export function createTimeline(options: TimelineOptions = {}) {
       y: p.y,
       size: p.w,
       flip,
+      tint,
       born: at,
       life: vfxDuration(id) / Math.sqrt(speed),
     });
@@ -474,8 +470,9 @@ export function createTimeline(options: TimelineOptions = {}) {
             dy: (dy / len) * step,
           });
         }
-        // 근접 적중: 픽셀 불꽃(hit-spark, 치는 방향으로). 움직임 줄이기에서는 예전 고리
-        if (!custom && isAttack && !c.ranged && c.amount > 0) {
+        // 근접 적중: 픽셀 불꽃(hit-spark, 치는 방향으로). 움직임 줄이기에서는 예전 고리.
+        // 치명타는 impact()의 crit-hit만 그린다
+        if (!custom && isAttack && !c.ranged && c.amount > 0 && !c.critical) {
           if (reduced()) pulse(to, 'slash', effectStyle(c.sourceTrait).color, now);
           else sheet('hitSpark', to, now, from.x > to.x);
         }
@@ -539,7 +536,6 @@ export function createTimeline(options: TimelineOptions = {}) {
       numbers: [],
       rings: [],
       glows: [],
-      sparks: [],
       bolts: [],
       shots: [],
       chainBolts: [],
@@ -647,6 +643,7 @@ export function createTimeline(options: TimelineOptions = {}) {
         y: fx.y,
         size: fx.size,
         flip: fx.flip,
+        tint: fx.tint,
         frame: Math.min(count - 1, Math.floor(((now - fx.born) / fx.life) * count)),
       });
     }
@@ -745,17 +742,6 @@ export function createTimeline(options: TimelineOptions = {}) {
             ]),
       });
     }
-    sparks = sparks.filter((s) => now - s.born < s.life);
-    for (const s of sparks) {
-      const t = Math.max(0, (now - s.born) / s.life);
-      out.sparks.push({
-        x: s.x + s.dx * t,
-        y: s.y + s.dy * t,
-        color: s.color,
-        alpha: 0.9 * (1 - t),
-        scale: 0.4 + 0.4 * t,
-      });
-    }
 
     // 캐릭터 움직임
     for (const [uid, h] of hits) {
@@ -804,7 +790,6 @@ export function createTimeline(options: TimelineOptions = {}) {
     numbers = [];
     rings = [];
     glows = [];
-    sparks = [];
     bolts = [];
     bursts = [];
     particles = [];
@@ -836,7 +821,6 @@ export function createTimeline(options: TimelineOptions = {}) {
         numbers.length +
           rings.length +
           glows.length +
-          sparks.length +
           bolts.length +
           particles.length +
           shots.length +

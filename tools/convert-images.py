@@ -21,6 +21,9 @@ JOBS = [
     # 전투 픽셀 연출 시트(pixelfx에서 구운 것, MIT). 도트라 무손실
     ('vfx/hit-spark.png', 'vfx/hit-spark.webp', 'lossless'),
     ('vfx/poof.png', 'vfx/poof.webp', 'lossless'),
+    ('vfx/crit-hit.png', 'vfx/crit-hit.webp', 'lossless'),
+    # 회색으로 구워 화면에서 특성 색으로 물들인다
+    ('vfx/mana-burst.png', 'vfx/mana-burst.webp', 'lossless'),
 ]
 
 report = {}

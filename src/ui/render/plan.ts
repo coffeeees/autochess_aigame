@@ -247,7 +247,6 @@ export const durations = {
   number: (speed: number, reduced: boolean) =>
     reduced ? 450 : Math.max(500, 900 / Math.sqrt(speed)),
   castGlow: (speed: number) => Math.max(240, 650 / Math.sqrt(speed)),
-  castSpark: (speed: number) => Math.max(200, 520 / Math.sqrt(speed)),
   ring: (speed: number) => Math.max(140, 430 / Math.sqrt(speed)),
   hit: (speed: number) => Math.max(90, 180 / speed),
   lunge: (speed: number) => Math.max(100, 230 / speed),
