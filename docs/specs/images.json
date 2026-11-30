@@ -53,21 +53,48 @@
     ],
     "mode": "lossless"
   },
-  "vfx/hit-spark.webp": {
-    "source": "assets-src/images/vfx/hit-spark.png",
-    "sourceSha256": "dedfdada4bd2a1d177f36e679fe2688d099d2b5481402a9b2c74cc2edbe5a5dd",
+  "vfx/acid-splash.webp": {
+    "source": "assets-src/images/vfx/acid-splash.png",
+    "sourceSha256": "8d26fed4eb128dd6d89efc998135f636722ba97b42a0ac462f2df7f93431bfb4",
     "size": [
-      544,
-      320
+      920,
+      696
     ],
     "mode": "lossless"
   },
-  "vfx/poof.webp": {
-    "source": "assets-src/images/vfx/poof.png",
-    "sourceSha256": "a53581b5950116a5cc327e67f592a296a5da7bc38f20314ab3ecbaa1c1ea1c85",
+  "vfx/arrow.webp": {
+    "source": "assets-src/images/vfx/arrow.png",
+    "sourceSha256": "fd4dca8fa5f1ad13b8662028f2ccc18efda99e69cdff53c7f937f31e2e4670a9",
     "size": [
-      784,
-      644
+      336,
+      192
+    ],
+    "mode": "lossless"
+  },
+  "vfx/blizzard.webp": {
+    "source": "assets-src/images/vfx/blizzard.png",
+    "sourceSha256": "82ff0c55f6d8016db6e6e58a4832f6b541f4cb7e7ed0b7c8888ff10c174368a0",
+    "size": [
+      768,
+      580
+    ],
+    "mode": "lossless"
+  },
+  "vfx/blunt-hit.webp": {
+    "source": "assets-src/images/vfx/blunt-hit.png",
+    "sourceSha256": "1948634aa0999d2ef80e5dd19b845218595585fc62f3500b87fef1f0b8e506e9",
+    "size": [
+      640,
+      528
+    ],
+    "mode": "lossless"
+  },
+  "vfx/claw-swipe.webp": {
+    "source": "assets-src/images/vfx/claw-swipe.png",
+    "sourceSha256": "13eece31da0c017b90f91deec0918e5eaa07554a28e0a48efa38240f94090029",
+    "size": [
+      640,
+      576
     ],
     "mode": "lossless"
   },
@@ -80,12 +107,237 @@
     ],
     "mode": "lossless"
   },
+  "vfx/dagger-flurry.webp": {
+    "source": "assets-src/images/vfx/dagger-flurry.png",
+    "sourceSha256": "b73e3d76283b57b209bca81d47f26543a51bfae7833603f12ba3927e191ad584",
+    "size": [
+      740,
+      624
+    ],
+    "mode": "lossless"
+  },
+  "vfx/divine-shield.webp": {
+    "source": "assets-src/images/vfx/divine-shield.png",
+    "sourceSha256": "22a7ad4254943899e2cd2db25ac2adfeaa84e7ec674ec2b0f4906685d3bf3f08",
+    "size": [
+      616,
+      588
+    ],
+    "mode": "lossless"
+  },
+  "vfx/double-slash.webp": {
+    "source": "assets-src/images/vfx/double-slash.png",
+    "sourceSha256": "293b6e5d83c26479d0c1a02f6e0457119528667702d496b905ddb22c0648ecfc",
+    "size": [
+      820,
+      540
+    ],
+    "mode": "lossless"
+  },
+  "vfx/fire-burst.webp": {
+    "source": "assets-src/images/vfx/fire-burst.png",
+    "sourceSha256": "ec7f760b0a158342a524d28fa0ee8c0065924ea5127f2650c05e85386b86c1f0",
+    "size": [
+      1500,
+      1200
+    ],
+    "mode": "lossless"
+  },
+  "vfx/flames.webp": {
+    "source": "assets-src/images/vfx/flames.png",
+    "sourceSha256": "778870383f12634b40e36d1780f7671e902624fd48594cdb94fae270844ea91f",
+    "size": [
+      832,
+      672
+    ],
+    "mode": "lossless"
+  },
+  "vfx/heal-aoe.webp": {
+    "source": "assets-src/images/vfx/heal-aoe.png",
+    "sourceSha256": "2a64c12a9b23b09d7b910941bf25072675b6580c51ff0c6c8cd0619db12e732b",
+    "size": [
+      1280,
+      1224
+    ],
+    "mode": "lossless"
+  },
+  "vfx/heavy-cleave.webp": {
+    "source": "assets-src/images/vfx/heavy-cleave.png",
+    "sourceSha256": "4bd536951327d544ed00c544338aba936187f92c81ef0a45bb8299fd91ede9df",
+    "size": [
+      832,
+      580
+    ],
+    "mode": "lossless"
+  },
+  "vfx/hit-spark.webp": {
+    "source": "assets-src/images/vfx/hit-spark.png",
+    "sourceSha256": "dedfdada4bd2a1d177f36e679fe2688d099d2b5481402a9b2c74cc2edbe5a5dd",
+    "size": [
+      544,
+      320
+    ],
+    "mode": "lossless"
+  },
+  "vfx/ice-lance.webp": {
+    "source": "assets-src/images/vfx/ice-lance.png",
+    "sourceSha256": "fd61a7bb6564fb8ebfafd4f5bddbe50d14446f5eabdd89a6ee850ff4e41e907d",
+    "size": [
+      528,
+      512
+    ],
+    "mode": "lossless"
+  },
+  "vfx/lightning-strike.webp": {
+    "source": "assets-src/images/vfx/lightning-strike.png",
+    "sourceSha256": "1a2385b4c677cd6e8c987a86247184c06a85ab1e63f8ac66506898da6d2c8486",
+    "size": [
+      1440,
+      1056
+    ],
+    "mode": "lossless"
+  },
+  "vfx/magic-bolt.webp": {
+    "source": "assets-src/images/vfx/magic-bolt.png",
+    "sourceSha256": "c535c5c779958dcfcd7a0c8c08373025ea181cce84b64ef8d41de506883f4730",
+    "size": [
+      576,
+      360
+    ],
+    "mode": "lossless"
+  },
   "vfx/mana-burst.webp": {
     "source": "assets-src/images/vfx/mana-burst.png",
-    "sourceSha256": "d6740a2cc33e831adf57f8f7f4d96b7f325bf756e72912f845a16d83884c6c79",
+    "sourceSha256": "9e0fb076640fac532386669591a2bc180d79311f2e9e74ed0d8e046970d52c6f",
     "size": [
       1456,
       1200
+    ],
+    "mode": "lossless"
+  },
+  "vfx/poof.webp": {
+    "source": "assets-src/images/vfx/poof.png",
+    "sourceSha256": "a53581b5950116a5cc327e67f592a296a5da7bc38f20314ab3ecbaa1c1ea1c85",
+    "size": [
+      784,
+      644
+    ],
+    "mode": "lossless"
+  },
+  "vfx/rage.webp": {
+    "source": "assets-src/images/vfx/rage.png",
+    "sourceSha256": "02c972e37d68adc8bd17f58c8fb7b0b6836be5896b6a3fa57ac9ed46bac6fa29",
+    "size": [
+      400,
+      400
+    ],
+    "mode": "lossless"
+  },
+  "vfx/shadow-tendrils.webp": {
+    "source": "assets-src/images/vfx/shadow-tendrils.png",
+    "sourceSha256": "dee74631b3d2ee7d5d9cd27bc65957362fda6105af52046633776930081b2f10",
+    "size": [
+      1040,
+      780
+    ],
+    "mode": "lossless"
+  },
+  "vfx/slowed.webp": {
+    "source": "assets-src/images/vfx/slowed.png",
+    "sourceSha256": "de18b5564d89f9a06a82189d98683ddd842d70523d13a5581e3d5820fa1db157",
+    "size": [
+      512,
+      456
+    ],
+    "mode": "lossless"
+  },
+  "vfx/smite.webp": {
+    "source": "assets-src/images/vfx/smite.png",
+    "sourceSha256": "a74eb56cfbbb57bb81862603b5b6dda4205579522b6c02df6eaf87ec9ce59a7b",
+    "size": [
+      1120,
+      880
+    ],
+    "mode": "lossless"
+  },
+  "vfx/snowflake-burst.webp": {
+    "source": "assets-src/images/vfx/snowflake-burst.png",
+    "sourceSha256": "bc3743c3e7e02bf23ec0ba87ca5ea4ef660dc8629bf66864bb75b4de0e923411",
+    "size": [
+      840,
+      600
+    ],
+    "mode": "lossless"
+  },
+  "vfx/sparkle.webp": {
+    "source": "assets-src/images/vfx/sparkle.png",
+    "sourceSha256": "1e9b72b44946d13d21cf956383d4b54d918fd1821751a9917e185d1ca583d303",
+    "size": [
+      672,
+      540
+    ],
+    "mode": "lossless"
+  },
+  "vfx/splash.webp": {
+    "source": "assets-src/images/vfx/splash.png",
+    "sourceSha256": "5bd1ec79fb7a2ba62b28af5e3520bcba4de1b96b79f90537225a46bbad0bcea5",
+    "size": [
+      704,
+      700
+    ],
+    "mode": "lossless"
+  },
+  "vfx/stunned.webp": {
+    "source": "assets-src/images/vfx/stunned.png",
+    "sourceSha256": "652ced523e39e2cce0152e9438e403f616b7d60c489890a00c1eb3e09cd44503",
+    "size": [
+      420,
+      384
+    ],
+    "mode": "lossless"
+  },
+  "vfx/sword-slash.webp": {
+    "source": "assets-src/images/vfx/sword-slash.png",
+    "sourceSha256": "ee5427c7d05ea7adb1114636fb5bbc396024fa1dda2dd483d8096244ac22bec0",
+    "size": [
+      680,
+      520
+    ],
+    "mode": "lossless"
+  },
+  "vfx/thrust.webp": {
+    "source": "assets-src/images/vfx/thrust.png",
+    "sourceSha256": "82fc4dad7618a5596a336a2357a57ae3c63bc8c30ddb578e8610abeb2f2f436c",
+    "size": [
+      784,
+      456
+    ],
+    "mode": "lossless"
+  },
+  "vfx/tornado.webp": {
+    "source": "assets-src/images/vfx/tornado.png",
+    "sourceSha256": "fde8b07ca34129b07fa70545743cae844dc79c101d508fc4cbae64266d92090e",
+    "size": [
+      1176,
+      840
+    ],
+    "mode": "lossless"
+  },
+  "vfx/toxic-puddle.webp": {
+    "source": "assets-src/images/vfx/toxic-puddle.png",
+    "sourceSha256": "7654619f615ec287c4a65bb8b470972682396a425e15b0a54444aebc877adb8b",
+    "size": [
+      1056,
+      1000
+    ],
+    "mode": "lossless"
+  },
+  "vfx/zap-hit.webp": {
+    "source": "assets-src/images/vfx/zap-hit.png",
+    "sourceSha256": "4b2c16da10df56d4a4420fb37186e77f4641928eff95f675062d863b65159daa",
+    "size": [
+      720,
+      672
     ],
     "mode": "lossless"
   }

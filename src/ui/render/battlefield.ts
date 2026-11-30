@@ -521,6 +521,9 @@ export async function createBattlefield(scene: Scene, options: BattlefieldOption
     for (const fx of f.sheets) {
       const texture = vfxFrame(fx.id, fx.frame);
       if (!texture) continue;
+      // 상태이상은 캐릭터를 따라간다(안 보이는 캐릭터면 그리지 않음)
+      const follow = fx.uid === undefined ? undefined : views.get(fx.uid);
+      if (follow && !follow.root.visible) continue;
       let s = sheetSprites[used];
       if (!s) {
         s = new Sprite();
@@ -535,8 +538,14 @@ export async function createBattlefield(scene: Scene, options: BattlefieldOption
       s.tint = fx.tint ?? 0xffffff;
       s.visible = true;
       s.anchor.set(sheet.anchor.x / sheet.frameWidth, sheet.anchor.y / sheet.frameHeight);
-      s.scale.set(flip ? -k : k, k);
-      s.position.set(Math.round(fx.x), Math.round(fx.y));
+      // 투사체는 날아가는 방향으로 돌리되, 왼쪽으로 갈 때는 위아래를 뒤집어 바로 선 모양을 유지한다
+      const upsideDown = Math.abs(fx.rotation) > Math.PI / 2;
+      s.rotation = fx.rotation;
+      s.scale.set(flip ? -k : k, upsideDown ? -k : k);
+      s.position.set(
+        Math.round(follow ? follow.root.x : fx.x),
+        Math.round(follow ? follow.root.y : fx.y),
+      );
     }
     for (let i = used; i < sheetSprites.length; i++) sheetSprites[i].visible = false;
 

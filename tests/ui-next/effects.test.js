@@ -22,6 +22,7 @@ import {
 } from '../../src/ui/render/plan.ts';
 import { createTimeline } from '../../src/ui/render/timeline.ts';
 import { vfxDuration, vfxPixelScale, vfxSheets } from '../../src/ui/art/vfx.ts';
+import { skillVfx, statusVfx, vfxColors } from '../../src/ui/render/skill-vfx.ts';
 import {
   createHealthCounter,
   countdownGap,
@@ -226,12 +227,13 @@ test('연쇄 번개: 같은 이벤트는 한 번만, 대상 0~2명 모두 줄기
         const [p, q] = [l.points[i - 1], l.points[i]];
         a(p.x === q.x || p.y === q.y, '계단 모양(가로·세로만)');
       }
+    // 주 대상과 이어진 대상마다 번개 적중(zap-hit) 시트
     const after = tl.frame(1000 + 400);
-    a(after.pixels.length > 0, '폭발 픽셀');
-    tl.frame(1000 + 2000);
+    a.equal(after.sheets.filter((x) => x.id === 'zap').length, 1 + targets, '대상마다 번개 적중');
+    tl.frame(1000 + 3000);
     a.equal(tl.busy, false, '수명이 끝나면 모두 정리');
   }
-  // 4배속으로 80번 연속: 연쇄 24개, 픽셀 720개를 넘지 않는다
+  // 4배속으로 80번 연속: 연쇄 24개, 시트 상한을 넘지 않는다
   const tl = createTimeline({ random: () => 0.5 });
   for (let i = 0; i < 80; i++)
     tl.consume(
@@ -254,7 +256,7 @@ test('연쇄 번개: 같은 이벤트는 한 번만, 대상 0~2명 모두 줄기
     );
   for (let t = 1000; t < 1600; t += 16) {
     const f = tl.frame(t);
-    a(f.pixels.length <= pixelLimits.particles);
+    a(f.sheets.length <= pixelLimits.sheets);
   }
   tl.clear();
   a.equal(tl.busy, false, '일시정지·크기 변경 때 모두 지움');
@@ -289,7 +291,11 @@ test('원거리 공격은 비행이 끝난 뒤 숫자가 뜨고, 근접은 바�
   tl.consume(commands, context());
   const first = tl.frame(1000);
   a.equal(first.numbers.length, 1, '근접 숫자만');
-  a.equal(first.bolts.length, 1, '원거리 투사체');
+  a.deepEqual(
+    first.sheets.filter((x) => x.id === 'magicBolt').map((x) => [x.x, x.y]),
+    [[cell(32).x, cell(32).y]],
+    '원거리 마법 탄이 시전자 칸에서 출발',
+  );
   const flight = flightMs(cell(28).x - cell(32).x, cell(28).y - cell(32).y, 1);
   const later = tl.frame(1000 + flight + 1);
   a.equal(later.numbers.length, 2, '도착 후 원거리 숫자');
@@ -382,16 +388,24 @@ test('픽셀 시트 연출(pixelfx): 근접 적중은 치는 방향의 불꽃, �
     context(),
   );
   const flight = flightMs(cell(28).x - cell(32).x, cell(28).y - cell(32).y, 1);
-  a.equal(death.frame(1000).sheets.length, 0, '도착 전에는 없음');
+  a.deepEqual(
+    death.frame(1000).sheets.map((x) => x.id),
+    ['arrow'],
+    '도착 전에는 날아가는 화살만',
+  );
+  // 화살이 도착하면 맞은 칸에 불꽃과 사망 연기
   f = death.frame(1000 + flight + 1);
   a.deepEqual(
     f.sheets.map((x) => [x.id, x.x, x.y]),
-    [['poof', cell(28).x, cell(28).y]],
+    [
+      ['hitSpark', cell(28).x, cell(28).y],
+      ['poof', cell(28).x, cell(28).y],
+    ],
   );
   a.equal(death.frame(1000 + flight + poofMs + 1).sheets.length, 0);
   // 같은 유닛이 다시 사망으로 들어와도 연기는 한 번
   death.consume(plan([{ kind: 'death', target: 2 }], units), context({ now: 1100 }));
-  a(death.frame(1000 + flight + 1).sheets.length <= 1);
+  a(death.frame(1000 + flight + 1).sheets.filter((x) => x.id === 'poof').length <= 1);
   death.clear();
   a.equal(death.frame(1000 + flight + 1).sheets.length, 0, '일시정지·크기 변경 때 지운다');
   // 움직임 줄이기: 시트 없이 예전 근접 고리, 사망은 흐려지기만
@@ -428,7 +442,11 @@ test('픽셀 시트 연출(pixelfx): 치명타는 치는 방향의 별 섬광, �
   );
   ranged.consume(cmds, context());
   const flight = flightMs(cell(28).x - cell(32).x, cell(28).y - cell(32).y, 1);
-  a.equal(ranged.frame(1000).sheets.length, 0);
+  a.deepEqual(
+    ranged.frame(1000).sheets.map((x) => x.id),
+    ['arrow'],
+    '도착 전에는 날아가는 화살만',
+  );
   a.deepEqual(sheetsOf(ranged.frame(1000 + flight + 1)), [
     ['critHit', cell(28).x, cell(28).y, false],
   ]);
@@ -457,6 +475,178 @@ test('픽셀 시트 연출(pixelfx): 치명타는 치는 방향의 별 섬광, �
     g.rings.map((r) => r.color).sort(),
     ['#f4ce71', effectStyle(skill.sourceTrait).color].sort(),
   );
+});
+
+test('상태이상 연출: core가 키·남은 시간을 남기고, 걸린 동안 캐릭터를 따라 되풀이하며, 쓰러지면 지운다', () => {
+  // C09 용의 돌진은 대상에게 1초 기절을 건다. 연출 정보는 전투 상태를 바꾸지 않는다
+  const b = new VfxBattle([{ id: 'C09', pos: 2 }], [{ id: 'E01', pos: 3 }], { rng: () => 0.5 });
+  const [caster, foe] = b.units;
+  b.cast(caster, foe);
+  const status = b.events.find((e) => e.kind === 'status' && e.target === foe.uid);
+  a(status, '상태이상 로그');
+  a.equal(status.visual.key, 'stun');
+  a(Math.abs(status.visual.duration - 1) < 1e-9, '남은 시간 1초');
+  a.equal(status.visual.targetPos, foe.pos);
+  const cast = b.events.find((e) => e.kind === 'skill');
+  a.equal(cast.visual.sourcePos, 2, '시전 당시 칸(돌진 전)');
+  const command = plan(b.events, b.units).find((c) => c.kind === 'status');
+  a.deepEqual([command.key, command.target], ['stun', foe.uid]);
+  // 시간축: 기절 별이 캐릭터(uid)를 따라 1초(2배속이면 0.5초) 동안 되풀이
+  const tl = createTimeline({ random: () => 0.5 });
+  const stun = {
+    kind: 'status',
+    target: 2,
+    targetPos: 28,
+    key: 'stun',
+    label: '기절',
+    duration: 1,
+  };
+  tl.consume([stun], context({ speed: 2 }));
+  const f = tl.frame(1200);
+  a.deepEqual(
+    f.sheets.map((x) => [x.id, x.uid]),
+    [['stunned', 2]],
+  );
+  a(tl.frame(1490).sheets.length === 1 && tl.frame(1501).sheets.length === 0, '0.5초 뒤 사라짐');
+  // 다시 걸리면 하나로 이어지고, 쓰러지면 바로 지운다
+  const again = createTimeline({ random: () => 0.5 });
+  again.consume([stun], context());
+  again.consume([{ ...stun, duration: 2 }], context({ now: 1500 }));
+  a.equal(again.frame(2000).sheets.length, 1, '같은 상태는 하나');
+  a.equal(again.frame(3400).sheets.length, 1, '늘어난 시간만큼 유지');
+  again.consume([{ kind: 'death', target: 2 }], context({ now: 3400 }));
+  a.equal(again.frame(3401).sheets.filter((x) => x.id === 'stunned').length, 0);
+  // 움직임 줄이기에서는 그리지 않는다
+  const calm = createTimeline({ random: () => 0.5, reduced: () => true });
+  calm.consume([stun], context());
+  a.equal(calm.frame(1100).sheets.length, 0);
+  // 어떤 상태를 무엇으로 그리는지
+  a.deepEqual(statusVfx('stun', '기절'), { id: 'stunned' });
+  a.deepEqual(statusVfx('burn', '화상'), { id: 'flames', tint: vfxColors.burn });
+  a.deepEqual(statusVfx('poisonRain', '독'), { id: 'toxic' });
+  a.deepEqual(statusVfx('root', '속박'), { id: 'blizzard' });
+  a.deepEqual(statusVfx('waterSlow', 'AS −15%'), { id: 'slowed' });
+  a.deepEqual(statusVfx('flameCurse', '화염 저주'), { id: 'flames', tint: vfxColors.curse });
+  a.equal(statusVfx('shatterShot', 'GD −20%'), null, '능력치 증감은 그리지 않음');
+});
+
+test('스킬 전용 연출: 등록표의 투사체·적중·시전·돌진, 회복·보호막·소환 공통 연출', () => {
+  const at = (pos, extra = {}) => ({
+    uid: 10 + pos,
+    id: 'C01',
+    pos,
+    team: 'ally',
+    stats: { RNG: 1 },
+    ...extra,
+  });
+  const roster = [
+    at(24, { id: 'C08', trait: '물', stats: { RNG: 4 } }),
+    at(25, { id: 'C25', trait: '번개', stats: { RNG: 4 } }),
+    at(26, { id: 'C09', trait: '바람' }),
+    at(27, { id: 'C34', trait: '물' }),
+    { uid: 2, id: 'E01', pos: 28, team: 'enemy', stats: { RNG: 1 } },
+  ];
+  const skillHit = (source) =>
+    plan(
+      [{ kind: 'damage', source, target: 2, amount: 30, damageType: 'magic', attackKind: 'skill' }],
+      roster,
+    );
+  const ids = (f) => f.sheets.map((x) => x.id);
+  // C08 심연의 물구슬: 파란 마법 탄이 날아가 도착하면 물 튀김
+  let tl = createTimeline({ random: () => 0.5 });
+  tl.consume(skillHit(34), context());
+  const bolt = tl.frame(1000).sheets;
+  a.deepEqual(
+    bolt.map((x) => [x.id, x.tint]),
+    [['magicBolt', '#55baff']],
+  );
+  const flight = flightMs(cell(28).x - cell(24).x, 0, 1);
+  a(
+    Math.abs(tl.frame(1000 + flight / 2).sheets[0].x - (cell(24).x + cell(28).x) / 2) < 1,
+    '날아가는 중',
+  );
+  a.deepEqual(ids(tl.frame(1000 + flight + 1)), ['splash']);
+  // C25 연쇄 뇌격: 날아가지 않고 바로 번개 적중
+  tl = createTimeline({ random: () => 0.5 });
+  tl.consume(skillHit(35), context());
+  a.deepEqual(ids(tl.frame(1000)), ['zap']);
+  // C09 용의 돌진: 시전 칸(26)에 특성 색 반짝임 + 마나 폭발, 맞으면 둔기 강타
+  tl = createTimeline({ random: () => 0.5 });
+  tl.consume(plan([{ kind: 'skill', source: 36 }], roster), context());
+  const cast = tl.frame(1000).sheets;
+  a.deepEqual(
+    cast.map((x) => [x.id, x.x, x.tint]),
+    [
+      ['manaBurst', cell(26).x, effectStyle('바람').color],
+      ['sparkle', cell(26).x, effectStyle('바람').color],
+    ],
+  );
+  tl.consume(
+    plan([{ kind: 'damage', source: 36, target: 2, amount: 30, attackKind: 'skill' }], roster),
+    context(),
+  );
+  // (이 준비에서는 두 칸 떨어져 있어 날아간 뒤에 맞는다. 실제 전투에서는 돌진해 붙은 뒤 바로 맞는다)
+  a(ids(tl.frame(1300)).includes('bluntHit'));
+  // C34 생명의 샘: 시전 연출이 아군 전체 회복
+  tl = createTimeline({ random: () => 0.5 });
+  tl.consume(plan([{ kind: 'skill', source: 37 }], roster), context());
+  a.deepEqual(ids(tl.frame(1000)), ['healAoe']);
+  // 회복은 초록 반짝임, 보호막은 빛의 방패, 소환은 금색 반짝임
+  tl = createTimeline({ random: () => 0.5 });
+  tl.consume(
+    plan(
+      [
+        { kind: 'heal', source: 37, target: 37, amount: 10 },
+        { kind: 'shield', source: 37, target: 36, amount: 10 },
+        { kind: 'summon', source: 37, target: 34 },
+      ],
+      roster,
+    ),
+    context(),
+  );
+  a.deepEqual(
+    tl.frame(1000).sheets.map((x) => [x.id, x.tint]),
+    [
+      ['sparkle', vfxColors.heal],
+      ['shield', undefined],
+      ['sparkle', vfxColors.spawn],
+    ],
+  );
+  a.equal(tl.frame(1000).rings.length, 0, '고리 대신 시트');
+  // 소환수의 스킬 피해·지속 피해에는 스킬 연출을 쓰지 않는다
+  tl = createTimeline({ random: () => 0.5 });
+  const summonHit = skillHit(36).map((c) => ({ ...c, sourceSummon: true }));
+  tl.consume(summonHit, context());
+  a.deepEqual(ids(tl.frame(1000)), ['magicBolt'], '등록표(C09 둔기 강타) 대신 공통 마법 탄');
+});
+
+test('스킬·시트 등록표: 모든 스킬 캐릭터와 연출 이름이 있고, 시트 파일·무손실 변환·크기가 맞다', async () => {
+  const fs = await import('node:fs');
+  const D = (await import('../../src/core/data/units.js')).default;
+  const ids = new Set(D.roster.map((u) => u.id));
+  for (const [id, v] of Object.entries(skillVfx)) {
+    a(ids.has(id), id + ' 캐릭터');
+    for (const sheet of [v.hit, v.projectile, v.cast].filter(Boolean))
+      a(vfxSheets[sheet], id + ' ' + sheet);
+  }
+  const images = JSON.parse(fs.readFileSync('docs/specs/images.json', 'utf8'));
+  const bake = JSON.parse(fs.readFileSync('docs/specs/vfx-bake.json', 'utf8'));
+  a.equal(Object.keys(vfxSheets).length, bake.sheets.length);
+  for (const [id, sheet] of Object.entries(vfxSheets)) {
+    const file = sheet.src.replace('assets/', '');
+    a(fs.existsSync('public/' + sheet.src), sheet.src);
+    a.equal(images[file]?.mode, 'lossless', file + ' 무손실');
+    const [w, h] = images[file].size;
+    a.equal(w, sheet.columns * sheet.frameWidth, id + ' 시트 폭');
+    a.equal(h, Math.ceil(sheet.frames / sheet.columns) * sheet.frameHeight, id + ' 시트 높이');
+    a(
+      sheet.anchor.x >= 0 &&
+        sheet.anchor.x < sheet.frameWidth &&
+        sheet.anchor.y >= 0 &&
+        sheet.anchor.y < sheet.frameHeight,
+    );
+  }
+  a(fs.existsSync('public/assets/vfx/license-pixelfx.txt'), 'pixelfx 라이선스 사본');
 });
 
 test('연출을 읽어도 시드 전투의 결과·무작위·아이템 발동·피해 합계는 그대로', () => {

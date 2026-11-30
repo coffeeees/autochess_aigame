@@ -14,6 +14,7 @@ import {
   pixelThemes,
 } from './plan.ts';
 import { type VfxId, vfxDuration, vfxSheets } from '../art/vfx.ts';
+import { type VfxTint, skillVfx, statusVfx, vfxColors } from './skill-vfx.ts';
 
 /** 화면 좌표의 칸 중심과 칸 크기 */
 export interface Point {
@@ -129,6 +130,19 @@ interface SheetFx {
   tint?: string;
   born: number;
   life: number;
+  /** 재생 속도(배속의 제곱근) */
+  tempo: number;
+  /** 투사체: (x, y)에서 여기까지 life 동안 날아가며 방향으로 회전 */
+  to?: { x: number; y: number };
+  /** 상태이상: 이 캐릭터를 따라간다 */
+  uid?: number;
+}
+interface SheetOptions {
+  flip?: boolean;
+  tint?: string;
+  to?: Point;
+  life?: number;
+  uid?: number;
 }
 interface Job {
   at: number;
@@ -168,6 +182,10 @@ export interface Frame {
     size: number;
     flip: boolean;
     tint?: string;
+    /** 회전(라디안, 투사체) */
+    rotation: number;
+    /** 이 캐릭터의 지금 위치에 그린다(상태이상). 없으면 x, y */
+    uid?: number;
   }[];
   /** 캐릭터별 움직임: 피격 흔들림·돌진·사망 */
   units: Map<number, { dx: number; dy: number; scale: number; bright: number; dying?: number }>;
@@ -218,6 +236,8 @@ export function createTimeline(options: TimelineOptions = {}) {
   let chains: Chain[] = [];
   let jobs: Job[] = [];
   let sheets: SheetFx[] = [];
+  /** 걸려 있는 상태이상 연출(uid:시트) */
+  const statuses = new Map<string, SheetFx>();
   const hits = new Map<number, { born: number; life: number }>();
   const lunges = new Map<number, { born: number; life: number; dx: number; dy: number }>();
   const deaths = new Map<number, { at: number; life: number }>();
@@ -309,11 +329,11 @@ export function createTimeline(options: TimelineOptions = {}) {
     const p = ctx.point(c.target, c.targetPos);
     figure(c, p, now);
     // 치명타: 톱니 별 섬광(crit-hit, 치는 방향으로). 움직임 줄이기에서는 예전 금색 고리
-    if (c.critical && !pixelMapping(c)) {
+    if (c.critical && (!reduced() || !pixelMapping(c))) {
       if (reduced()) pulse(p, 'critical', '#f4ce71', now);
       else {
         const from = ctx.point(c.source, c.sourcePos);
-        sheet('critHit', p, now, c.source !== c.target && from.x > p.x);
+        sheet('critHit', p, now, { flip: c.source !== c.target && from.x > p.x });
       }
     }
   }
@@ -321,9 +341,15 @@ export function createTimeline(options: TimelineOptions = {}) {
   function skillEffect(c: Command, ctx: ConsumeContext, now: number) {
     const style = effectStyle(c.sourceTrait);
     const p = ctx.point(c.source, c.sourcePos);
-    // 시전: 특성 색으로 물든 마나 폭발(mana-burst). 움직임 줄이기에서는 예전 고리
+    // 시전: 스킬 등록표의 시전 연출, 없으면 특성 색 마나 폭발. 움직임 줄이기에서는 예전 고리
+    const skill = c.sourceSummon ? undefined : skillVfx[c.sourceId ?? ''];
     if (reduced()) pulse(p, 'cast', style.color, now);
-    else sheet('manaBurst', p, now, false, style.color);
+    else {
+      if (skill?.cast) sheet(skill.cast, p, now, { tint: tintOf(skill.castTint, c) });
+      else sheet('manaBurst', p, now, { tint: style.color });
+      // 돌진 스킬은 출발 칸(시전 당시 칸)에 반짝임
+      if (skill?.dash) sheet('sparkle', ctx.cell(c.sourcePos) ?? p, now, { tint: style.color });
+    }
     glows.push({
       ...p,
       w: p.w * 1.7,
@@ -369,22 +395,141 @@ export function createTimeline(options: TimelineOptions = {}) {
     });
   }
 
-  /** 시트 연출 하나(재생 속도는 픽셀 폭발처럼 배속의 제곱근) */
-  function sheet(id: VfxId, p: Point, at: number, flip = false, tint?: string) {
-    if (sheets.length >= pixelLimits.sheets) sheets.shift();
-    sheets.push({
+  /** 색 지정 → 실제 색('trait'은 시전자 특성 색) */
+  function tintOf(tint: VfxTint | undefined, c: Command) {
+    return tint === 'trait' ? effectStyle(c.sourceTrait).color : tint;
+  }
+
+  function makeSheet(id: VfxId, p: Point, at: number, o: SheetOptions = {}): SheetFx {
+    const tempo = Math.sqrt(speed);
+    return {
       id,
       x: p.x,
       y: p.y,
       size: p.w,
-      flip,
-      tint,
+      flip: !!o.flip,
+      tint: o.tint,
       born: at,
-      life: vfxDuration(id) / Math.sqrt(speed),
-    });
+      life: o.life ?? vfxDuration(id) / tempo,
+      tempo,
+      to: o.to && { x: o.to.x, y: o.to.y },
+      uid: o.uid,
+    };
+  }
+
+  /** 시트 연출 하나(재생 속도는 픽셀 폭발처럼 배속의 제곱근) */
+  function sheet(id: VfxId, p: Point, at: number, o: SheetOptions = {}) {
+    if (sheets.length >= pixelLimits.sheets) sheets.shift();
+    sheets.push(makeSheet(id, p, at, o));
+  }
+
+  /** 상태이상이 걸림: 같은 캐릭터·같은 연출이면 끝나는 시간만 늘린다. 전투 시간(초)은 배속으로 나눠 화면 시간으로 */
+  function statusEffect(
+    c: Command & { key: string; label: string; duration: number },
+    ctx: ConsumeContext,
+    now: number,
+  ) {
+    const fx = statusVfx(c.key, c.label);
+    if (!fx || c.target === undefined || deaths.has(c.target) || !(c.duration > 0)) return;
+    const life = (c.duration * 1000) / speed;
+    const key = c.target + ':' + fx.id + ':' + (fx.tint ?? '');
+    const old = statuses.get(key);
+    if (old) {
+      old.life = Math.max(old.life, now - old.born + life);
+      return;
+    }
+    if (statuses.size >= pixelLimits.statuses) return;
+    statuses.set(
+      key,
+      makeSheet(fx.id, ctx.point(c.target, c.targetPos), now, {
+        tint: fx.tint,
+        life,
+        uid: c.target,
+      }),
+    );
+  }
+
+  /** 피해(움직임 줄이기가 아닐 때): 투사체·적중 시트, 돌진, 숫자 */
+  function damageEffect(
+    c: Extract<Command, { kind: 'damage' }>,
+    ctx: ConsumeContext,
+    now: number,
+    delays: Map<number, number>,
+    attacked: Set<number>,
+  ) {
+    const isAttack = c.attackKind !== 'dot' && c.source !== c.target;
+    const skill =
+      isAttack && c.attackKind === 'skill' && !c.sourceSummon
+        ? skillVfx[c.sourceId ?? '']
+        : undefined;
+    const basicRanged = isAttack && c.attackKind === 'basic' && c.ranged;
+    let to = ctx.point(c.target, c.targetPos);
+    let from = ctx.point(c.source, c.sourcePos);
+    // 원거리 기본 공격·스킬은 이벤트 당시 칸에서 날아간다(나중에 움직여도 유지)
+    if ((basicRanged || skill) && c.eventAt !== undefined) {
+      from = ctx.cell(c.sourcePos) ?? from;
+      to = ctx.cell(c.targetPos) ?? to;
+    }
+    const projectile: VfxId | null =
+      !isAttack || !c.ranged
+        ? null
+        : skill && skill.projectile !== undefined
+          ? skill.projectile
+          : !basicRanged && c.damageType === 'magic'
+            ? 'magicBolt'
+            : 'arrow';
+    const delay = projectile ? flightMs(to.x - from.x, to.y - from.y, speed) : 0;
+    if (projectile)
+      sheet(projectile, from, now, {
+        to,
+        life: delay,
+        tint: tintOf(
+          skill?.projectileTint ?? (projectile === 'magicBolt' ? 'trait' : undefined),
+          c,
+        ),
+      });
+    if (isAttack && c.source !== undefined && !attacked.has(c.source)) {
+      attacked.add(c.source);
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const len = Math.max(1, Math.hypot(dx, dy));
+      const step = c.ranged ? 4 : Math.min(13, from.w * 0.28);
+      lunges.set(c.source, {
+        born: now,
+        life: durations.lunge(speed),
+        dx: (dx / len) * step,
+        dy: (dy / len) * step,
+      });
+    }
+    // 적중: 스킬 등록표의 적중 연출, 없으면 픽셀 불꽃(hit-spark). 치명타는 impact()의 crit-hit만
+    if (isAttack && c.amount > 0) {
+      const flip = from.x > to.x;
+      if (skill?.hit) sheet(skill.hit, to, now + delay, { flip, tint: tintOf(skill.hitTint, c) });
+      else if (!c.critical) sheet('hitSpark', to, now + delay, { flip });
+    }
+    if (c.target !== undefined) delays.set(c.target, Math.max(delays.get(c.target) || 0, delay));
+    if (delay) jobs.push({ at: now + delay, run: () => impact(c, ctx, now + delay) });
+    else impact(c, ctx, now);
+  }
+
+  /** 피해(움직임 줄이기): 예전 연출 그대로(픽셀 폭발·근접 고리, 비행 없음) */
+  function calmDamage(c: Extract<Command, { kind: 'damage' }>, ctx: ConsumeContext, now: number) {
+    const isAttack = c.attackKind !== 'dot' && c.source !== c.target;
+    const custom = pixelMapping(c);
+    let to = ctx.point(c.target, c.targetPos);
+    let from = ctx.point(c.source, c.sourcePos);
+    if (custom && c.eventAt !== undefined) {
+      from = ctx.cell(c.sourcePos) ?? from;
+      to = ctx.cell(c.targetPos) ?? to;
+    }
+    if (!custom && isAttack && !c.ranged && c.amount > 0 && !c.critical)
+      pulse(to, 'slash', effectStyle(c.sourceTrait).color, now);
+    if (custom) playPixel(c, from, to, 0, now, () => impact(c, ctx, now));
+    else impact(c, ctx, now);
   }
 
   function die(uid: number, delay: number, now: number, p: Point) {
+    for (const [key, fx] of statuses) if (fx.uid === uid) statuses.delete(key);
     if (deaths.has(uid)) return;
     deaths.set(uid, { at: now + delay, life: durations.death(speed, reduced()) });
     // 쓰러지기 시작할 때 연기가 터진다(움직임 줄이기에서는 예전처럼 흐려지기만)
@@ -405,7 +550,8 @@ export function createTimeline(options: TimelineOptions = {}) {
         const primary = ctx.cell(c.primary.pos) ?? ctx.point(c.primary.uid, c.primary.pos);
         const targets = c.chains.map((t) => ctx.cell(t.pos) ?? ctx.point(t.uid, t.pos));
         const tempo = Math.sqrt(speed);
-        burst(source, 'electric', 'launch', now, speed);
+        if (reduced()) burst(source, 'electric', 'launch', now, speed);
+        else sheet('sparkle', source, now, { tint: '#ffe45c' });
         if (reduced()) {
           if (c.primary.landed) burst(primary, 'electric', 'impact', now, speed);
           for (const t of targets) burst(t, 'electric', 'impact', now, speed);
@@ -432,72 +578,34 @@ export function createTimeline(options: TimelineOptions = {}) {
           impact(c, ctx, now);
           continue;
         }
-        const isAttack = c.attackKind !== 'dot' && c.source !== c.target;
-        const custom = pixelMapping(c);
-        let to = ctx.point(c.target, c.targetPos);
-        let from = ctx.point(c.source, c.sourcePos);
-        if (custom && c.eventAt !== undefined) {
-          from = ctx.cell(c.sourcePos) ?? from;
-          to = ctx.cell(c.targetPos) ?? to;
-        }
-        let delay = 0;
-        if (isAttack && c.ranged && !reduced()) {
-          delay = flightMs(to.x - from.x, to.y - from.y, speed);
-          if (!custom) {
-            const style = effectStyle(c.sourceTrait);
-            bolts.push({
-              from,
-              to,
-              color: style.color,
-              magic: c.damageType === 'magic',
-              item: c.itemProc,
-              born: now,
-              life: delay,
-            });
-          }
-        }
-        if (custom && !custom.flight) delay = 0;
-        if (isAttack && c.source !== undefined && !attacked.has(c.source) && !reduced()) {
-          attacked.add(c.source);
-          const dx = to.x - from.x;
-          const dy = to.y - from.y;
-          const len = Math.max(1, Math.hypot(dx, dy));
-          const step = c.ranged ? 4 : Math.min(13, from.w * 0.28);
-          lunges.set(c.source, {
-            born: now,
-            life: durations.lunge(speed),
-            dx: (dx / len) * step,
-            dy: (dy / len) * step,
-          });
-        }
-        // 근접 적중: 픽셀 불꽃(hit-spark, 치는 방향으로). 움직임 줄이기에서는 예전 고리.
-        // 치명타는 impact()의 crit-hit만 그린다
-        if (!custom && isAttack && !c.ranged && c.amount > 0 && !c.critical) {
-          if (reduced()) pulse(to, 'slash', effectStyle(c.sourceTrait).color, now);
-          else sheet('hitSpark', to, now, from.x > to.x);
-        }
-        if (c.target !== undefined)
-          delays.set(c.target, Math.max(delays.get(c.target) || 0, delay));
-        if (custom) playPixel(c, from, to, delay, now, () => impact(c, ctx, now + delay));
-        else if (delay) jobs.push({ at: now + delay, run: () => impact(c, ctx, now + delay) });
-        else impact(c, ctx, now);
+        if (reduced()) calmDamage(c, ctx, now);
+        else damageEffect(c, ctx, now, delays, attacked);
       } else if (c.kind === 'heal' || c.kind === 'shield' || c.kind === 'evade') {
         if (c.kind === 'evade' && pixelMapping(c)) {
           const from = ctx.cell(c.sourcePos) ?? ctx.point(c.source, c.sourcePos);
           const to = ctx.cell(c.targetPos) ?? ctx.point(c.target, c.targetPos);
-          playPixel(c, from, to, flightMs(to.x - from.x, to.y - from.y, speed), now);
+          const flight = flightMs(to.x - from.x, to.y - from.y, speed);
+          // 빗나간 화살은 날아가기만 하고 적중 연출은 없다
+          if (reduced()) playPixel(c, from, to, flight, now);
+          else sheet('arrow', from, now, { to, life: flight });
         }
-        figure(c, ctx.point(c.target, c.targetPos), now);
-        if (c.kind !== 'evade')
-          pulse(
-            ctx.point(c.target, c.targetPos),
-            c.kind,
-            c.kind === 'heal' ? '#8dd5ac' : '#8ebbea',
-            now,
-          );
+        const p = ctx.point(c.target, c.targetPos);
+        figure(c, p, now);
+        if (c.kind !== 'evade') {
+          // 회복: 초록 반짝임, 보호막: 빛의 방패. 움직임 줄이기에서는 예전 고리
+          if (reduced())
+            pulse(p, c.kind, c.kind === 'heal' ? vfxColors.heal : vfxColors.shield, now);
+          else if (c.kind === 'heal') sheet('sparkle', p, now, { tint: vfxColors.heal });
+          else sheet('shield', p, now);
+        }
       } else if (c.kind === 'cast') skillEffect(c, ctx, now);
-      else if (c.kind === 'spawn') pulse(ctx.point(c.target, c.targetPos), 'spawn', '#d7c18d', now);
-      else if (c.kind === 'death' && c.target !== undefined)
+      else if (c.kind === 'status') {
+        if (!reduced()) statusEffect(c, ctx, now);
+      } else if (c.kind === 'spawn') {
+        const p = ctx.point(c.target, c.targetPos);
+        if (reduced()) pulse(p, 'spawn', vfxColors.spawn, now);
+        else sheet('sparkle', p, now, { tint: vfxColors.spawn });
+      } else if (c.kind === 'death' && c.target !== undefined)
         die(c.target, delays.get(c.target) || 0, now, ctx.point(c.target, c.targetPos));
     }
     for (const uid of dead) die(uid, delays.get(uid) || 0, now, ctx.point(uid, undefined));
@@ -568,7 +676,9 @@ export function createTimeline(options: TimelineOptions = {}) {
       } else if (!chain.main) {
         chain.main = true;
         if (chain.landed)
-          burst(chain.primary, 'electric', 'impact', chain.born + chain.flight, chain.speed);
+          sheet('zap', chain.primary, chain.born + chain.flight, {
+            flip: chain.source.x > chain.primary.x,
+          });
       }
       chain.targets.forEach((target, i) => {
         const start = chain.flight + (i * 50) / t;
@@ -576,7 +686,7 @@ export function createTimeline(options: TimelineOptions = {}) {
         if (elapsed < 0) return;
         if (elapsed >= 70 / t && !chain.hits[i]) {
           chain.hits[i] = true;
-          burst(target, 'electric', 'impact', chain.born + start + 70 / t, chain.speed);
+          sheet('zap', target, chain.born + start + 70 / t, { flip: chain.primary.x > target.x });
         }
         if (elapsed > 190 / t) return;
         out.lightning.push({ points: lightningPath(chain.primary, target, elapsed, t, i) });
@@ -632,20 +742,33 @@ export function createTimeline(options: TimelineOptions = {}) {
       });
     }
 
-    // 스프라이트 시트 연출(시작 전인 것은 기다린다)
-    sheets = sheets.filter((fx) => now - fx.born < fx.life);
-    for (const fx of sheets) {
-      if (now < fx.born) continue;
-      const count = vfxSheets[fx.id].frames;
+    // 스프라이트 시트 연출(시작 전인 것은 기다린다). 반복 시트는 시간으로, 한 번 재생은 진행률로 프레임을 고른다
+    const pushSheet = (fx: SheetFx) => {
+      if (now < fx.born) return;
+      const info = vfxSheets[fx.id];
+      const age = now - fx.born;
+      const progress = Math.min(1, age / fx.life);
+      const frame = info.loop
+        ? Math.floor((age / 1000) * info.fps * (info.rate ?? 1) * fx.tempo) % info.frames
+        : Math.min(info.frames - 1, Math.floor(progress * info.frames));
+      const to = fx.to;
       out.sheets.push({
         id: fx.id,
-        x: fx.x,
-        y: fx.y,
+        x: to ? fx.x + (to.x - fx.x) * progress : fx.x,
+        y: to ? fx.y + (to.y - fx.y) * progress : fx.y,
         size: fx.size,
         flip: fx.flip,
         tint: fx.tint,
-        frame: Math.min(count - 1, Math.floor(((now - fx.born) / fx.life) * count)),
+        rotation: to ? Math.atan2(to.y - fx.y, to.x - fx.x) : 0,
+        uid: fx.uid,
+        frame,
       });
+    };
+    sheets = sheets.filter((fx) => now - fx.born < fx.life);
+    for (const fx of sheets) pushSheet(fx);
+    for (const [key, fx] of statuses) {
+      if (now - fx.born >= fx.life) statuses.delete(key);
+      else pushSheet(fx);
     }
 
     // 일반 투사체
@@ -797,6 +920,7 @@ export function createTimeline(options: TimelineOptions = {}) {
     chains = [];
     jobs = [];
     sheets = [];
+    statuses.clear();
     hits.clear();
     lunges.clear();
     for (const [uid, d] of deaths) deaths.set(uid, { at: -Infinity, life: d.life });
@@ -827,6 +951,7 @@ export function createTimeline(options: TimelineOptions = {}) {
           chains.length +
           jobs.length +
           sheets.length +
+          statuses.size +
           hits.size +
           lunges.size >
         0
