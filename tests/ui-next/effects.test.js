@@ -21,6 +21,7 @@ import {
   traitPalette,
 } from '../../src/ui/render/plan.ts';
 import { createTimeline } from '../../src/ui/render/timeline.ts';
+import { vfxDuration, vfxPixelScale } from '../../src/ui/art/vfx.ts';
 import {
   createHealthCounter,
   countdownGap,
@@ -339,6 +340,68 @@ test('사망: 피격 연출이 끝난 뒤 쓰러지고, 연출이 끝나면 지�
   a.equal(tl.gone(2, 1000 + durations.death(1, false)), true);
   tl.reset();
   a.equal(tl.gone(2, 99999), false, '새 전투에서는 기록을 비움');
+});
+
+test('픽셀 시트 연출(pixelfx): 근접 적중은 치는 방향의 불꽃, 사망은 쓰러질 때 연기, 움직임 줄이기는 예전 고리', () => {
+  const sparkMs = vfxDuration('hitSpark');
+  const poofMs = vfxDuration('poof');
+  a.equal(sparkMs, (16 / 30) * 1000);
+  a.equal(poofMs, (49 / 30) * 1000);
+  const tl = createTimeline({ random: () => 0.5 });
+  // 이 테스트에서는 E01도 근접(사거리 1)
+  const close = units.map((u) => (u.uid === 2 ? { ...u, stats: { RNG: 1 } } : u));
+  const melee = (source, target) =>
+    plan([{ kind: 'damage', source, target, amount: 10, attackKind: 'basic' }], close);
+  // C03(27)이 오른쪽 E01(28)을 친다 → 반전 없음, 맞은 칸 중심에 놓는다
+  tl.consume(melee(1, 2), context());
+  let f = tl.frame(1000);
+  a.deepEqual(
+    f.sheets.map((x) => [x.id, x.x, x.y, x.size, x.flip, x.frame]),
+    [['hitSpark', cell(28).x, cell(28).y, 100, false, 0]],
+  );
+  a.equal(f.rings.length, 0, '근접 고리 대신 시트');
+  a.equal(tl.frame(1000 + sparkMs / 2).sheets[0].frame, 8);
+  a.equal(tl.frame(1000 + sparkMs + 1).sheets.length, 0, '재생이 끝나면 지운다');
+  // E01이 왼쪽 C03을 치면 좌우 반전
+  tl.consume(melee(2, 1), context({ now: 3000 }));
+  a.equal(tl.frame(3000).sheets[0].flip, true);
+  // 4배속은 배속의 제곱근(2배)으로 빨리 재생
+  const fast = createTimeline({ random: () => 0.5 });
+  fast.consume(melee(1, 2), context({ speed: 4 }));
+  a.equal(fast.frame(1000 + sparkMs / 2).sheets.length, 0);
+  // 사망: 원거리 탄이 도착해 쓰러지기 시작할 때 연기가 터진다
+  const death = createTimeline({ random: () => 0.5 });
+  death.consume(
+    plan(
+      [
+        { kind: 'damage', source: 3, target: 2, amount: 50, attackKind: 'basic' },
+        { kind: 'death', target: 2 },
+      ],
+      units,
+    ),
+    context(),
+  );
+  const flight = flightMs(cell(28).x - cell(32).x, cell(28).y - cell(32).y, 1);
+  a.equal(death.frame(1000).sheets.length, 0, '도착 전에는 없음');
+  f = death.frame(1000 + flight + 1);
+  a.deepEqual(
+    f.sheets.map((x) => [x.id, x.x, x.y]),
+    [['poof', cell(28).x, cell(28).y]],
+  );
+  a.equal(death.frame(1000 + flight + poofMs + 1).sheets.length, 0);
+  // 같은 유닛이 다시 사망으로 들어와도 연기는 한 번
+  death.consume(plan([{ kind: 'death', target: 2 }], units), context({ now: 1100 }));
+  a(death.frame(1000 + flight + 1).sheets.length <= 1);
+  death.clear();
+  a.equal(death.frame(1000 + flight + 1).sheets.length, 0, '일시정지·크기 변경 때 지운다');
+  // 움직임 줄이기: 시트 없이 예전 근접 고리, 사망은 흐려지기만
+  const calm = createTimeline({ random: () => 0.5, reduced: () => true });
+  calm.consume([...melee(1, 2), ...plan([{ kind: 'death', target: 2 }], units)], context());
+  f = calm.frame(1000);
+  a.equal(f.sheets.length, 0);
+  a.equal(f.rings.length, 1);
+  a.equal(vfxPixelScale(100), 2);
+  a.equal(vfxPixelScale(20), 1);
 });
 
 test('연출을 읽어도 시드 전투의 결과·무작위·아이템 발동·피해 합계는 그대로', () => {
