@@ -79,10 +79,11 @@ const BASE = {
 };
 
 test('1. 기본 장비 8종 그대로, 36종 조합 결과와 최종 기본 능력치가 표와 같고 재료 능력치는 더해지지 않음', () => {
-  for (const [id, stats] of Object.entries(BASE)) a.deepEqual(I.byId(id).stats, stats, id);
+  // 문서 표는 원본 값(sourceStats)과 비교한다. 관리자 반영본(item-stat-overrides.generated.js)이 있으면 stats는 다를 수 있다(v0.29.0)
+  for (const [id, stats] of Object.entries(BASE)) a.deepEqual(I.byId(id).sourceStats, stats, id);
   for (const [id, stats] of Object.entries(TABLE)) {
     const c = I.byId(id);
-    a.deepEqual(c.stats, stats, id);
+    a.deepEqual(c.sourceStats, stats, id);
     a.deepEqual(c.uniqueStats, UNIQUE[id], `${id} 고유 상시 능력치`);
     a.equal(I.recipe(c.recipe[1], c.recipe[0]), id, `${id} 순서 무관`);
     a.deepEqual(I.bonuses([id]), {
@@ -97,7 +98,7 @@ test('1. 기본 장비 8종 그대로, 36종 조합 결과와 최종 기본 능�
   }
   // 회피 완성 장비 7종 +5%p, 유령의 망토 12 + 고유 6
   for (const id of ['IC08', 'IC15', 'IC21', 'IC26', 'IC30', 'IC33', 'IC35'])
-    a.equal(I.byId(id).stats.DOD, 5, id);
+    a.equal(I.byId(id).sourceStats.DOD, 5, id);
   // 드래그 조합 결과(보관함)도 같은 장비
   const s = newRun({ seed: 1, difficulty: 1, runId: 't' });
   const x = P.addItem(s, 'IB01'),

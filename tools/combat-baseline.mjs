@@ -51,6 +51,8 @@ D.roster.forEach((u, i) => (u.name = OLD_NAMES[i]));
 D.roster.forEach((u) => Object.assign(u.stats, u.sourceStats));
 // 캐릭터 설정 반영본(v0.26.4, 직업은 MP 획득에 영향)도 원본으로
 D.roster.forEach((u) => Object.assign(u, u.sourceProfile));
+// 장비 능력치 반영본(v0.29.0)도 원본으로
+I.items.forEach((it) => (it.stats = { ...it.sourceStats }));
 
 const hash = (value) =>
   crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
