@@ -6,7 +6,11 @@
 import type { CardImageSlot, StoredImage } from '../core/card-settings.ts';
 
 export const exportLimits = {
-  maxSide: { character: 2048, background: 2048, thumbnail: 1024 } as Record<string, number>,
+  // 장비 아이콘(v0.29.0)은 게임에서 128px로 쓰므로 512px이면 충분하다
+  maxSide: { character: 2048, background: 2048, thumbnail: 1024, icon: 512 } as Record<
+    string,
+    number
+  >,
   quality: 0.92,
   keepOriginalUpTo: 2 * 1024 * 1024, // 프레임·이름표는 이 크기까지 원본 그대로
 };
@@ -16,7 +20,7 @@ function toBlob(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null
 }
 
 export async function compressForExport(
-  slot: CardImageSlot,
+  slot: CardImageSlot | 'icon',
   img: StoredImage,
 ): Promise<StoredImage> {
   const design = slot === 'frame' || slot === 'nameplate';

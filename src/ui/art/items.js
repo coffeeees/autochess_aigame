@@ -1,6 +1,10 @@
 // 장비 SVG 아이콘(v0.20.0). 기본 장비 8종은 모양 하나, 완성 장비는 첫 재료 모양에 두 번째 재료 모양을
 // 오른쪽 아래에 작게 겹쳐 그리고 금색 테두리 점으로 완성 장비임을 표시한다. SVG 문자열을 돌려준다.
+// v0.29.0: 그림 아이콘(art/item-icons.ts)이 있는 장비는 같은 SVG 틀 안에 투명 PNG를 비율 그대로 가운데 맞춰 넣는다.
+//   모든 화면(보관함·장착 칸·보급·조합 미리보기·드래그·도감·회수 연출)이 이 함수를 쓰므로 같은 ID는 같은 그림이고,
+//   슬롯 테두리·선택·드래그 표시는 바깥 칸의 CSS가 그대로 맡는다.
 import P from '../../core/progression.js';
+import { itemIconSrc } from './item-icons.ts';
 
 const shapes = {
   sword:
@@ -22,6 +26,9 @@ const shapes = {
 export function itemIconSvg(id) {
   const def = P.itemById(id);
   if (!def) return '<svg class="item-icon" viewBox="0 0 32 32" aria-hidden="true"></svg>';
+  const src = itemIconSrc(def.id);
+  if (src)
+    return `<svg class="item-icon" viewBox="0 0 32 32" aria-hidden="true"><title>${def.name}</title><image href="${src}" x="0" y="0" width="32" height="32" preserveAspectRatio="xMidYMid meet"/></svg>`;
   const main = shapes[def.iconKey] || shapes.crystal;
   const sub =
     def.kind === 'complete'

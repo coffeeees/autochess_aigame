@@ -1,6 +1,11 @@
 # 관리자 내보내기 ZIP(autochess-admin-export, v1·v2·v3)을 게임 파일(반영본)에 넣는다. 나눠 받은 ZIP은 한 번에 여러 개 넣는다(v0.26.1).
 # v3(v0.26.0): 캐릭터별 카드 프레임·이름표(frame·nameplate, 무손실 WebP). null이면 개별 그림을 지워 공통 기본으로.
 # v4(v0.26.4): profile(종족·직업·특성·성별) → src/core/data/unit-profile-overrides.generated.js(원본과 다른 항목만).
+# v5(v0.29.0): modules.items.items(장비) → 기본 능력치는 src/core/data/item-stat-overrides.generated.js(원본과 다른 장비만,
+#   검사는 src/core/item-settings.ts와 같은 규칙), 아이콘은 원본 assets-src/images/items/custom/<id>.<확장자>,
+#   배포본 public/assets/items/custom/<id>.png(정사각형 투명 캔버스에 가운데 맞춰 128px, Lanczos·미리 곱한 알파),
+#   반영본 src/ui/art/item-icons.generated.ts. resetIcon이면 반영한 아이콘을 지워 기본 아이콘(시안 그림·SVG)으로.
+#   장비 ID·이름·조합식·고유 효과와 기본 장비 시안 아이콘(public/assets/items/ib0N.png)은 바꾸지 않는다.
 #   python3 tools/import-admin-export.py <내보내기.zip> [--dry-run]
 # - 검사: 형식·버전, 캐릭터 ID(data/units.js 명단), 그림 매직 바이트·sha256·10MB·디코드.
 # - 그림: 원본은 assets-src/images/cards/<id>/<slot>.<확장자>, 배포본은 public/assets/cards/<id>/<slot>.webp
@@ -20,6 +25,21 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 GENERATED = ROOT / 'src/ui/art/card-art.generated.ts'
 STATS_GENERATED = ROOT / 'src/core/data/unit-stat-overrides.generated.js'
 PROFILE_GENERATED = ROOT / 'src/core/data/unit-profile-overrides.generated.js'
+ITEM_STATS_GENERATED = ROOT / 'src/core/data/item-stat-overrides.generated.js'
+ITEM_ICONS_GENERATED = ROOT / 'src/ui/art/item-icons.generated.ts'
+ITEM_SRC_DIR = ROOT / 'assets-src/images/items/custom'
+ITEM_OUT_DIR = ROOT / 'public/assets/items/custom'
+ITEM_ICON_SIZE = 128  # tools/convert-images.py ICON_SIZE와 같다
+ITEM_STATS_HEADER = """// 장비 기본 능력치 반영본(관리자 내보내기 → tools/import-admin-export.py가 만든다). 손으로 고치지 않는다.
+// 장비 ID → 그 장비의 기본 능력치(stats) 전체. 원본(items.js)과 같은 장비는 넣지 않는다. 고유 효과·조합식·ID는 바꾸지 않는다.
+// items.js가 장비 목록을 만들 때 합치고, 표시 문구(statsText)도 새 값으로 다시 만든다.
+export default """
+ITEM_ICONS_HEADER = """// 관리자에서 바꾼 장비 아이콘 반영본(관리자 내보내기 → tools/import-admin-export.py가 만든다). 손으로 고치지 않는다.
+// 장비 ID → 배포 경로(public/assets/items/custom/<id>.png, 128px 투명 PNG)·원본 크기·해시. 비어 있으면 기본 아이콘을 쓴다.
+import type { BakedItemIcon } from './item-icons.ts';
+
+export const bakedItemIcons: Readonly<Record<string, BakedItemIcon>> = """
+KNOWN_ITEM_KEYS = {'itemId', 'originalName', 'stats', 'iconImage', 'resetIcon', 'updatedAt'}
 PROFILE_HEADER = """// 캐릭터 설정(종족·직업·특성·성별) 반영본(관리자 내보내기 → tools/import-admin-export.py가 만든다). 손으로 고치지 않는다.
 // 캐릭터 ID → 원본과 다른 항목만. 없는 캐릭터·항목은 원본 그대로. data/units.js가 명단을 만들 때 합친다.
 export default """
@@ -70,6 +90,75 @@ console.log(JSON.stringify({errors:P.checkProfile(profile),diff:P.profileDiff(id
     if r['errors']:
         fail(f"{cid} 캐릭터 설정 오류: {r['errors']}")
     return r['diff']
+
+
+def check_item_stats(iid, stats):
+    """게임과 같은 규칙(src/core/item-settings.ts)으로 검사하고, 원본과 다르면 정리한 능력치 전체(같으면 None)"""
+    r = node_json("""import IS from './src/core/item-settings.ts';
+let t='';process.stdin.on('data',d=>t+=d).on('end',()=>{const {id,stats}=JSON.parse(t);
+console.log(JSON.stringify({errors:IS.checkItemStats(stats),diff:IS.itemStatsDiff(id,stats),text:IS.itemStatsText(IS.normalizeItemStats(stats))}))});""", {'id': iid, 'stats': stats})
+    if r['errors']:
+        fail(f"{iid} 장비 능력치 오류: {r['errors']}")
+    return r['diff'], r['text']
+
+
+def item_names():
+    return dict(node_json("import I from './src/core/items.js';console.log(JSON.stringify(I.items.map(i=>[i.id,i.name])))"))
+
+
+def read_item_overrides():
+    return node_json("import m from './src/core/data/item-stat-overrides.generated.js';console.log(JSON.stringify(m))")
+
+
+def read_item_icons():
+    return node_json("import {bakedItemIcons} from './src/ui/art/item-icons.generated.ts';console.log(JSON.stringify(bakedItemIcons))")
+
+
+def remove_item_icon(iid):
+    for f in list(ITEM_SRC_DIR.glob(iid.lower() + '.*')) + list(ITEM_OUT_DIR.glob(iid.lower() + '.*')):
+        f.unlink()
+
+
+def import_item_icon(z, iid, img, prev, dry):
+    """아이콘 그림 검사 → 원본 보관 → 정사각형 투명 캔버스 가운데에 맞춰 128px PNG. (반영본 항목, 설명)"""
+    data = z.read(img['file'])
+    fmt = sniff(data)
+    if not fmt or fmt != img.get('format'):
+        fail(f'{iid} 아이콘: PNG·JPG·WebP가 아니거나 형식이 다름')
+    if len(data) > MAX_BYTES:
+        fail(f'{iid} 아이콘: 10MB 초과')
+    sha = hashlib.sha256(data).hexdigest()
+    if sha != img.get('sha256'):
+        fail(f'{iid} 아이콘: 파일이 손상됨(sha256 불일치)')
+    src_sha = img.get('sourceSha256')
+    if prev and (sha in prev.get('sha256', []) or (src_sha and src_sha in prev.get('sha256', []))):
+        return prev, '아이콘 그대로(반영본과 같음)'
+    im = Image.open(io.BytesIO(data))
+    im.load()
+    name = iid.lower()
+    out = ITEM_OUT_DIR / f'{name}.png'
+    if not dry:
+        ITEM_SRC_DIR.mkdir(parents=True, exist_ok=True)
+        ITEM_OUT_DIR.mkdir(parents=True, exist_ok=True)
+        remove_item_icon(iid)
+        ext = {'png': 'png', 'jpeg': 'jpg', 'webp': 'webp'}[fmt]
+        (ITEM_SRC_DIR / f'{name}.{ext}').write_bytes(data)
+        rgba = im.convert('RGBA')
+        side = max(rgba.width, rgba.height)
+        square = Image.new('RGBA', (side, side), (0, 0, 0, 0))
+        square.paste(rgba, ((side - rgba.width) // 2, (side - rgba.height) // 2))
+        small = square.convert('RGBa').resize((ITEM_ICON_SIZE, ITEM_ICON_SIZE), Image.LANCZOS, reducing_gap=3.0)
+        small.convert('RGBA').save(out, 'PNG', optimize=True)
+        png_sha = hashlib.sha256(out.read_bytes()).hexdigest()
+    else:
+        png_sha = '(dry-run)'
+    entry = {
+        'src': f'assets/items/custom/{name}.png?v={sha[:8]}',
+        'width': im.width,
+        'height': im.height,
+        'sha256': list(dict.fromkeys([h for h in (src_sha, sha, png_sha) if h])),
+    }
+    return entry, f'아이콘 새 그림 {im.width}×{im.height} → {out.relative_to(ROOT)}'
 
 
 def read_profile_overrides():
@@ -162,22 +251,27 @@ def main():
     baked = read_generated()
     stat_overrides = read_stat_overrides()
     profile_overrides = read_profile_overrides()
+    inames = item_names()
+    item_overrides = read_item_overrides()
+    item_icons = read_item_icons()
     report = []
     total_cards = 0
+    total_items = 0
     for path in args:
         z = zipfile.ZipFile(path)
         try:
             manifest = json.loads(z.read('manifest.json'))
         except KeyError:
             fail('manifest.json이 없습니다(관리자 내보내기 ZIP이 아님).')
-        if manifest.get('format') != 'autochess-admin-export' or manifest.get('version') not in (1, 2, 3, 4):
+        if manifest.get('format') != 'autochess-admin-export' or manifest.get('version') not in (1, 2, 3, 4, 5):
             fail(f"지원하지 않는 형식: {manifest.get('format')} v{manifest.get('version')}")
         version = manifest['version']
         cards = manifest.get('modules', {}).get('characters', {}).get('cards', [])
         total_cards += len(cards)
         report.append(f"[{pathlib.Path(path).name}] 내보낸 시각 {manifest.get('exportedAt')} · 게임 {manifest.get('gameVersion')}"
                   + (f" · 나눠 받은 파일 {manifest['part']['index']}/{manifest['part']['total']}" if manifest.get('part') else '')
-                  + f" · 캐릭터 {len(cards)}명")
+                  + f" · 캐릭터 {len(cards)}명"
+                  + (f" · 장비 {len(manifest.get('modules', {}).get('items', {}).get('items', []))}개" if version >= 5 else ''))
         for card in cards:
             cid = card.get('characterId')
             if cid not in names:
@@ -278,6 +372,37 @@ def main():
             else:
                 baked.pop(cid, None)
             report.append(' · '.join(lines))
+        # v5: 장비 기본 능력치·아이콘
+        for item in (manifest.get('modules', {}).get('items', {}).get('items', []) if version >= 5 else []):
+            total_items += 1
+            iid = item.get('itemId')
+            if iid not in inames:
+                fail(f'없는 장비 ID: {iid}')
+            unknown = set(item) - KNOWN_ITEM_KEYS
+            if unknown:
+                print(f'   (알림) {iid}: 모르는 항목 무시 {sorted(unknown)}')
+            lines = [f'{iid} {inames[iid]}']
+            if item.get('stats') is not None:
+                diff, text = check_item_stats(iid, item['stats'])
+                if diff:
+                    item_overrides[iid] = diff
+                else:
+                    item_overrides.pop(iid, None)
+                lines.append('능력치 ' + (text or '없음') if diff else '능력치 원본 그대로')
+            else:
+                lines.append('능력치 바꾸지 않음')
+            if item.get('iconImage'):
+                entry, note = import_item_icon(z, iid, item['iconImage'], item_icons.get(iid), dry)
+                item_icons[iid] = entry
+                lines.append(note)
+            elif item.get('resetIcon'):
+                if not dry:
+                    remove_item_icon(iid)
+                item_icons.pop(iid, None)
+                lines.append('아이콘 기본으로(반영한 그림 지움)')
+            else:
+                lines.append('아이콘 바꾸지 않음')
+            report.append(' · '.join(lines))
     thumbs = refresh_thumbnails(baked, dry)
     if thumbs:
         report.append(f"썸네일 줄인 사본 {', '.join(str(w) for w in THUMB_WIDTHS)}px: {', '.join(thumbs)}")
@@ -290,9 +415,16 @@ def main():
         profile_ordered = {k: profile_overrides[k] for k in sorted(profile_overrides)}
         PROFILE_GENERATED.write_text(PROFILE_HEADER + json.dumps(profile_ordered, ensure_ascii=False, indent=2) + ';\n',
                                      encoding='utf-8')
-        subprocess.run(['npx', 'prettier', '--write', str(GENERATED), str(STATS_GENERATED), str(PROFILE_GENERATED)],
+        item_stats_ordered = {k: item_overrides[k] for k in sorted(item_overrides)}
+        ITEM_STATS_GENERATED.write_text(ITEM_STATS_HEADER + json.dumps(item_stats_ordered, ensure_ascii=False, indent=2)
+                                        + ';\n', encoding='utf-8')
+        item_icons_ordered = {k: item_icons[k] for k in sorted(item_icons)}
+        ITEM_ICONS_GENERATED.write_text(ITEM_ICONS_HEADER + json.dumps(item_icons_ordered, ensure_ascii=False, indent=2)
+                                        + ';\n', encoding='utf-8')
+        subprocess.run(['npx', 'prettier', '--write', str(GENERATED), str(STATS_GENERATED), str(PROFILE_GENERATED),
+                        str(ITEM_STATS_GENERATED), str(ITEM_ICONS_GENERATED)],
                        cwd=ROOT, check=True, capture_output=True)
-    print(f"{'(dry-run) ' if dry else ''}ZIP {len(args)}개 · 캐릭터 {total_cards}명")
+    print(f"{'(dry-run) ' if dry else ''}ZIP {len(args)}개 · 캐릭터 {total_cards}명 · 장비 {total_items}개")
     for r in report:
         print((' ' if r.startswith('[') else ' - ') + r)
 

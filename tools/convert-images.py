@@ -8,6 +8,7 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / 'assets-src/images'
 OUT = ROOT / 'public/assets'
+ICON_SIZE = 128  # 기본 장비 아이콘 배포 크기(px)
 # (원본, 결과, 방식): lossless=무손실, 숫자=손실 압축 품질
 # v0.18.0 좌우 대치 전장: 보드(8열×7행, 투명 테두리)·안개 배경. 예전 board-7x8·battlefield-bg는 원본만 assets-src에 보관
 JOBS = [
@@ -19,6 +20,9 @@ JOBS = [
     ('cards/card-frame.png', 'cards/card-frame.webp', 'lossless'),
     ('cards/card-nameplate.png', 'cards/card-nameplate.webp', 'lossless'),
 ]
+# 기본 장비 아이콘(v0.29.0, AUTOCHESS_BASIC_ITEM_ICONS 시안의 투명 PNG). 슬롯 최대 56px의 2배인 128px 투명 PNG로
+# 줄인다('icon': Lanczos, 투명도를 미리 곱해 가장자리가 검게 번지지 않게). 생명의 수정·마나 결정·바람의 깃털은 맞는 그림이 없어 SVG 그대로
+JOBS += [('items/' + n + '.png', 'items/' + n + '.png', 'icon') for n in ('ib01', 'ib02', 'ib03', 'ib05', 'ib07')]
 # 전투 픽셀 연출 시트(tools/bake-vfx.mjs가 pixelfx에서 구운 것, MIT). 도트라 모두 무손실
 JOBS += [('vfx/' + f.name, 'vfx/' + f.stem + '.webp', 'lossless') for f in sorted((SRC / 'vfx').glob('*.png'))]
 
@@ -27,7 +31,11 @@ for source, target, mode in JOBS:
     src, out = SRC / source, OUT / target
     out.parent.mkdir(parents=True, exist_ok=True)
     image = Image.open(src)
-    if mode == 'lossless':
+    if mode == 'icon':
+        assert image.mode == 'RGBA', source + ': 투명 PNG(RGBA)가 아님'
+        small = image.convert('RGBa').resize((ICON_SIZE, ICON_SIZE), Image.LANCZOS, reducing_gap=3.0).convert('RGBA')
+        small.save(out, 'PNG', optimize=True)
+    elif mode == 'lossless':
         image.save(out, 'WEBP', lossless=True, quality=100, method=6, exact=True)
         back = Image.open(out).convert(image.mode)
         assert back.tobytes() == image.tobytes(), source + ': 무손실 변환 뒤 픽셀이 다름'

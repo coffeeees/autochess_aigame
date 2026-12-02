@@ -62,6 +62,9 @@
   v0.26.0: 매니페스트 v3(`frameImage`·`nameplateImage`, null = 공통 기본). 반영본 `frame`·`nameplate`(무손실 WebP) → `CardView`가 없으면 공통 `cardFrame`·`cardNameplate`.
   v0.26.4: 매니페스트 v4(`profile` 종족·직업·특성·성별) → `core/data/unit-profile-overrides.generated.js`, 원본 `sourceProfile`(열거 안 됨). 직업은 전투 MP 획득에 영향. 컬렉션은 45명 평면·미보유 흑백.
   v0.26.1: 내보내기는 그림을 줄여 담고(`ui/imageEncode.ts`) 25MB 넘으면 `-partNofM.zip` 여러 개로 나눈다. 나눠 받은 ZIP은 도구에 한 번에 넘긴다(`import-admin-export.py a.zip b.zip …`).
+  v0.29.0 아이템: 관리자 `components/admin/ItemSettings.tsx`(저장 `ui/itemAssetStore.ts`, 규칙 `core/item-settings.ts`), 매니페스트 v5 `modules.items`.
+  반영본은 능력치 `core/data/item-stat-overrides.generated.js`(`items.js`가 합치고 statsText 재생성, 원본 `sourceStats`)·아이콘 `ui/art/item-icons.generated.ts`(`public/assets/items/custom/`).
+  장비 아이콘 등록표 `ui/art/item-icons.ts`(반영본 → 기본 장비 시안 PNG `public/assets/items/ib0N.png` → `art/items.js` SVG). 생명의 수정·마나 결정·바람의 깃털은 맞는 시안이 없어 SVG(보류).
 - `src/content/`: 패치노트·알림 조사표. 새 UI는 창을 열 때만 동적 import 한다.
 - 원본(v0.15.18)과 기능·표시가 달라지는 수정을 하면 `src/content/rebuild-changes.js`에 행을 추가한다(패치노트의 "재구축 변경 사항" 탭).
 - 수치 표기: 퍼센트는 `src/core/format.ts`의 `percent`(비율)·`percentNumber`(백분율 숫자)를 쓴다(B1).

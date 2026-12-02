@@ -6,6 +6,30 @@
 // 능력치 키: ADPercent·APPercent·ASPercent·HPPercent(현재 값에 % 곱하기), GD(고정값), MPGainPercent(마나 획득량 %),
 //   CTC·DOD·CTH(%p 더하기). 재료(기본 장비)의 능력치는 완성 장비로 이어지지 않는다.
 // 조합은 재료 순서와 무관하고 같은 재료끼리도 된다. 완성 장비는 다시 조합하지 않는다.
+// v0.29.0 관리자 능력치 반영본(data/item-stat-overrides.generated.js): 원본은 열거되지 않는 sourceStats에 남기고
+//   stats를 장비별 값으로 바꾼 뒤 statsText를 다시 만든다. ID·조합식·고유 효과(effect·uniqueStats)는 그대로다.
+import statOverrides from './data/item-stat-overrides.generated.js';
+
+/** 장비 능력치 키와 표시(순서 = 표시 순서). 관리자 편집·가져오기 검사도 이 목록을 쓴다 */
+const statFields = [
+  { key: 'ADPercent', label: 'AD', suffix: '%' },
+  { key: 'APPercent', label: 'AP', suffix: '%' },
+  { key: 'ASPercent', label: 'AS', suffix: '%' },
+  { key: 'HPPercent', label: '최대 HP', suffix: '%' },
+  { key: 'GD', label: 'GD', suffix: '' },
+  { key: 'MPGainPercent', label: 'MP 획득량', suffix: '%' },
+  { key: 'CTC', label: 'CTC', suffix: '%p' },
+  { key: 'DOD', label: 'DOD', suffix: '%p' },
+  { key: 'CTH', label: 'CTH', suffix: '%p' },
+];
+const statKeys = statFields.map((f) => f.key);
+/** 능력치 → 표시 문구('AD +20%, GD +18'). 0인 키는 빼고 statFields 순서로 */
+function statsText(stats) {
+  return statFields
+    .filter((f) => stats[f.key])
+    .map((f) => `${f.label} ${stats[f.key] > 0 ? '+' : ''}${stats[f.key]}${f.suffix}`)
+    .join(', ');
+}
 const base = [
   {
     id: 'IB01',
@@ -527,6 +551,23 @@ const complete = [
   },
 ];
 const items = [...base, ...complete];
+/** 반영본 합치기(테스트에서도 씀): 모르는 장비·키, 숫자가 아니거나 음수인 값은 무시. 표시 문구도 다시 만든다 */
+function applyStatOverrides(list, overrides) {
+  for (const item of list) {
+    if (!item.sourceStats)
+      Object.defineProperty(item, 'sourceStats', { value: Object.freeze({ ...item.stats }) });
+    const next = overrides[item.id];
+    if (!next || typeof next !== 'object') continue;
+    const stats = {};
+    for (const key of statKeys)
+      if (typeof next[key] === 'number' && Number.isFinite(next[key]) && next[key] > 0)
+        stats[key] = next[key];
+    item.stats = stats;
+    item.statsText = statsText(stats);
+  }
+  return list;
+}
+applyStatOverrides(items, statOverrides);
 const map = new Map(items.map((i) => [i.id, i]));
 const byId = (id) => map.get(id);
 const isBase = (id) => byId(id)?.kind === 'base';
@@ -606,6 +647,10 @@ const api = {
   bonuses,
   applyStats,
   canStack,
+  statFields,
+  statKeys,
+  statsText,
+  applyStatOverrides,
 };
 
 export default api;

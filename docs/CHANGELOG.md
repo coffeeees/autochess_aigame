@@ -1,6 +1,6 @@
 # AUTOCHESS 변경 이력과 소스·문서 차이
 
-기준 버전: **0.28.0**. 0.16.0은 코드 구조(재구축)와 화면 표시를 바꿨고, 0.17.0은 증강을 54종 1차 후보안으로 바꾸고 이전 증강·0.17.0 이전 저장을 지웠고, 0.18.0은 전장을 좌우 대치 8열×7행으로 바꿨고, 0.18.1은 패널 테두리·보드 크기·그림자만 다듬었습니다. 그 밖의 게임 규칙·수치·밸런스는 **0.15.18**과 같습니다(화면·동작 차이는 패치노트의 "재구축 변경 사항" 탭). 원래 조사 기준: **0.15.18** (package.json / dist/patch-notes.js / 화면 표기 대조). 조사 기준 소스는 v0.15.12 커밋 4fc1087634a3743c0459438d9ebd20bb372b3b3c에서 이어진 현재 작업 트리입니다. 작성 기준일: 2026-11-15 (Asia/Seoul). 이번 0.15.18은 상점·보관함·도감의 UI/이미지 표시만 변경했습니다. 보드 이미지와 좌표는 유지합니다. 게임 규칙·밸런스는 유지합니다.
+기준 버전: **0.29.0**. 0.16.0은 코드 구조(재구축)와 화면 표시를 바꿨고, 0.17.0은 증강을 54종 1차 후보안으로 바꾸고 이전 증강·0.17.0 이전 저장을 지웠고, 0.18.0은 전장을 좌우 대치 8열×7행으로 바꿨고, 0.18.1은 패널 테두리·보드 크기·그림자만 다듬었습니다. 그 밖의 게임 규칙·수치·밸런스는 **0.15.18**과 같습니다(화면·동작 차이는 패치노트의 "재구축 변경 사항" 탭). 원래 조사 기준: **0.15.18** (package.json / dist/patch-notes.js / 화면 표기 대조). 조사 기준 소스는 v0.15.12 커밋 4fc1087634a3743c0459438d9ebd20bb372b3b3c에서 이어진 현재 작업 트리입니다. 작성 기준일: 2026-11-15 (Asia/Seoul). 이번 0.15.18은 상점·보관함·도감의 UI/이미지 표시만 변경했습니다. 보드 이미지와 좌표는 유지합니다. 게임 규칙·밸런스는 유지합니다.
 
 **구분:** [확정 기획] 원문에 명시되거나 이후 사용자 요청으로 승인한 구조/정책. [구현] 현재 실행 경로 존재. [임시] 실행되지만 최종 밸런스 미확정. [미구현] 데이터/계획만 존재. [확인 필요] 승인·의도 또는 현재 검증으로 확정할 수 없는 부분. 구현되었다고 모든 숫자가 최종 확정인 것은 아닙니다.
 
@@ -1037,4 +1037,12 @@ v0.15.18 이후 재구축 작업. 단계별 계획은 [REBUILD_PLAN.md](REBUILD_
 - 스킬 등록표 `src/ui/render/skill-vfx.ts`: 캐릭터 ID별 적중(hit)·투사체(projectile, null이면 즉시)·시전(cast)·돌진(dash) 30명. 소환수·기본 공격·지속 피해에는 쓰지 않는다.
 - 상태이상: `core/combat/vfx-events.js`가 `status` 로그에 visual(key·label·duration·targetPos)을, `skill` 로그에 시전 당시 `sourcePos`를 남긴다(Worker 전투만 설치, 전투 상태는 읽기만, 기준선 변화 없음). `statusVfx`가 기절·화상·중독·속박·AS 감소·저주·격노를 시트로 정하고, 시간축 `statuses`가 같은 캐릭터·같은 연출을 하나로 이어 `duration/배속` 동안 uid를 따라 되풀이한다(쓰러지면 지움, 동시 64개).
 - 시간축 시트: 이동(`to`)·반복(`loop`)·따라가기(`uid`)·회전, 동시 96개. 움직임 줄이기에서는 예전 연출 그대로.
+
+### v0.29.0 — 기본 장비 아이콘 그림 · 관리자 아이템 메뉴
+
+- 기본 장비 아이콘(지시서 `AUTOCHESS_BASIC_ITEM_ICONS_CODEX/CODEX_APPLY_BASIC_ITEM_ICONS.md`): 그림이 장비와 맞는 5종만 적용. IB01 낡은 검 `icon_sword`, IB02 마력 지팡이 `icon_staff`, IB03 사냥꾼의 활 `icon_bow`, IB05 철갑 조각 `icon_chestplate`, IB07 정밀 장갑 `icon_glove`. 원본 RGBA PNG(1254px)는 `assets-src/images/items/ib0N.png`, 배포본은 `convert-images.py` 'icon' 모드가 만든 128px 투명 PNG(`public/assets/items/`, 슬롯 최대 56px의 2배, Lanczos·미리 곱한 알파).
+- 적용하지 않음: IB04 생명의 수정(시안 `icon_blue_drop`은 푸른 물방울이라 마나와 헷갈림, 사용자 확인 전 보류), IB06 마나 결정·IB08 바람의 깃털(전용 시안 없음, `icon_belt`·`icon_cape`는 다른 장비라 연결하지 않음). 셋 다 기존 SVG.
+- 표시: `art/item-icons.ts` 등록표(관리자 반영본 → 시안 → SVG), `art/items.js` `itemIconSvg`가 같은 SVG 틀(`viewBox 0 0 32 32`) 안에 `<image preserveAspectRatio="xMidYMid meet">`로 넣어 보관함·장착 칸·보급·조합 미리보기·드래그·도감·회수 연출이 모두 같은 그림. 칸 테두리·선택·드래그는 바깥 칸 CSS 그대로. 완성 장비 36종 SVG는 그대로.
+- 관리자 「아이템」: `components/admin/ItemSettings.tsx`, 저장 `ui/itemAssetStore.ts`(IndexedDB `autochess-item-assets`), 규칙 `core/item-settings.ts`. 내보내기 형식 v5(`modules.items.items`: stats·iconImage·resetIcon, 그림 `items/<ID>/icon.*`).
+- 반영본: 능력치 `core/data/item-stat-overrides.generated.js`(장비 ID → stats 전체, 원본과 다른 장비만) → `items.js`가 합치고 `statsText`를 같은 규칙으로 다시 만든다(원본은 열거되지 않는 `sourceStats`). 아이콘 `ui/art/item-icons.generated.ts` + `public/assets/items/custom/<id>.png`. 장비 표 대조 테스트·기준선 도구는 원본으로 비교.
 

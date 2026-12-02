@@ -88,12 +88,12 @@ test('시작 화면 → 관리자 → 시작 화면, 시작 화면 → 컬렉션
   a(store.getState().run, '진행 중 원정 유지');
 });
 
-test('관리자 메뉴 등록표: 캐릭터 설정만 동작, 나머지는 자리만(비활성)', () => {
+test('관리자 메뉴 등록표: 캐릭터 설정·아이템(v0.29.0)만 동작, 나머지는 자리만(비활성)', () => {
   a.deepEqual(
     adminModules.filter((m) => m.ready).map((m) => m.id),
-    ['characters'],
+    ['characters', 'items'],
   );
-  for (const id of ['combat', 'items', 'augments', 'economy'])
+  for (const id of ['combat', 'augments', 'economy'])
     a.equal(adminModules.find((m) => m.id === id)?.ready, false, id);
 });
 
