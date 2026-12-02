@@ -18,13 +18,9 @@ JOBS = [
     # v0.22.0 컬렉션 카드 공통 프레임·이름표(사용자 제공 원본, 픽셀 그대로 무손실)
     ('cards/card-frame.png', 'cards/card-frame.webp', 'lossless'),
     ('cards/card-nameplate.png', 'cards/card-nameplate.webp', 'lossless'),
-    # 전투 픽셀 연출 시트(pixelfx에서 구운 것, MIT). 도트라 무손실
-    ('vfx/hit-spark.png', 'vfx/hit-spark.webp', 'lossless'),
-    ('vfx/poof.png', 'vfx/poof.webp', 'lossless'),
-    ('vfx/crit-hit.png', 'vfx/crit-hit.webp', 'lossless'),
-    # 회색으로 구워 화면에서 특성 색으로 물들인다
-    ('vfx/mana-burst.png', 'vfx/mana-burst.webp', 'lossless'),
 ]
+# 전투 픽셀 연출 시트(tools/bake-vfx.mjs가 pixelfx에서 구운 것, MIT). 도트라 모두 무손실
+JOBS += [('vfx/' + f.name, 'vfx/' + f.stem + '.webp', 'lossless') for f in sorted((SRC / 'vfx').glob('*.png'))]
 
 report = {}
 for source, target, mode in JOBS:

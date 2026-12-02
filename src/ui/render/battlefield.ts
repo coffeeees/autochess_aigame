@@ -444,18 +444,6 @@ export async function createBattlefield(scene: Scene, options: BattlefieldOption
       under.circle(r.x, r.y, r.size / 2).stroke({ width: 2, color: r.color, alpha: r.alpha });
 
     over.clear();
-    for (const b of f.bolts) {
-      if (b.magic) over.circle(b.x, b.y, 4.5).fill({ color: b.color });
-      else {
-        const cos = Math.cos(b.angle);
-        const sin = Math.sin(b.angle);
-        over
-          .moveTo(b.x - cos * 10, b.y - sin * 10)
-          .lineTo(b.x + cos * 9, b.y + sin * 9)
-          .stroke({ width: 3, color: b.color, cap: 'round' });
-      }
-      if (b.item) over.circle(b.x, b.y, 7).stroke({ width: 1, color: '#e8ce81', alpha: 0.8 });
-    }
     for (const l of f.lightning) {
       for (const [w, color] of [
         [7, '#FFAD29'],
@@ -489,13 +477,6 @@ export async function createBattlefield(scene: Scene, options: BattlefieldOption
         [-15, -4, 31, 8, '#AAB2C0'],
         [-12, -2, 25, 4, '#EFF3FA'],
       ]);
-    for (const s of f.shots) {
-      const k = s.scale;
-      bar(s.x, s.y, s.angle, [
-        [-Math.round(16 * k), -Math.round(4 * k), Math.round(32 * k), Math.round(8 * k), s.bar],
-        [-Math.round(13 * k), -1, Math.round(26 * k), 2, s.core],
-      ]);
-    }
     for (const p of f.pixels) over.rect(p.x, p.y, p.size, p.size).fill({ color: p.color });
 
     // 빛(더하기 혼합)
@@ -521,6 +502,9 @@ export async function createBattlefield(scene: Scene, options: BattlefieldOption
     for (const fx of f.sheets) {
       const texture = vfxFrame(fx.id, fx.frame);
       if (!texture) continue;
+      // 상태이상은 캐릭터를 따라간다(안 보이는 캐릭터면 그리지 않음)
+      const follow = fx.uid === undefined ? undefined : views.get(fx.uid);
+      if (follow && !follow.root.visible) continue;
       let s = sheetSprites[used];
       if (!s) {
         s = new Sprite();
@@ -535,8 +519,14 @@ export async function createBattlefield(scene: Scene, options: BattlefieldOption
       s.tint = fx.tint ?? 0xffffff;
       s.visible = true;
       s.anchor.set(sheet.anchor.x / sheet.frameWidth, sheet.anchor.y / sheet.frameHeight);
-      s.scale.set(flip ? -k : k, k);
-      s.position.set(Math.round(fx.x), Math.round(fx.y));
+      // 투사체는 날아가는 방향으로 돌리되, 왼쪽으로 갈 때는 위아래를 뒤집어 바로 선 모양을 유지한다
+      const upsideDown = Math.abs(fx.rotation) > Math.PI / 2;
+      s.rotation = fx.rotation;
+      s.scale.set(flip ? -k : k, upsideDown ? -k : k);
+      s.position.set(
+        Math.round(follow ? follow.root.x : fx.x),
+        Math.round(follow ? follow.root.y : fx.y),
+      );
     }
     for (let i = used; i < sheetSprites.length; i++) sheetSprites[i].visible = false;
 

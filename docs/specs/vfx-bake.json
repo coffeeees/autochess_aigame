@@ -1,0 +1,368 @@
+{
+ "pixelfxCommit": "5294518ce7c72e48b6100a744596e0acf57f2826",
+ "sheets": [
+  {
+   "name": "hit-spark",
+   "id": "hitSpark",
+   "fx": "impacts/hit-spark",
+   "anchor": [
+    0,
+    -20
+   ],
+   "facesRight": true,
+   "note": "근접 기본 공격 적중"
+  },
+  {
+   "name": "poof",
+   "id": "poof",
+   "fx": "spawn/poof",
+   "anchor": [
+    0,
+    -17
+   ],
+   "note": "사망"
+  },
+  {
+   "name": "crit-hit",
+   "id": "critHit",
+   "fx": "impacts/crit-hit",
+   "anchor": [
+    0,
+    -26
+   ],
+   "facesRight": true,
+   "note": "치명타"
+  },
+  {
+   "name": "mana-burst",
+   "id": "manaBurst",
+   "fx": "arcane/mana-burst",
+   "gray": true,
+   "anchor": [
+    0,
+    -28
+   ],
+   "scale": 0.5,
+   "note": "스킬 시전(특성 색)"
+  },
+  {
+   "name": "arrow",
+   "id": "arrow",
+   "fx": "projectiles/arrow",
+   "anchor": "centroid",
+   "loop": true,
+   "facesRight": true,
+   "note": "원거리 기본 공격·물리 스킬 화살"
+  },
+  {
+   "name": "magic-bolt",
+   "id": "magicBolt",
+   "fx": "projectiles/plasma-shot",
+   "gray": true,
+   "anchor": "centroid",
+   "loop": true,
+   "facesRight": true,
+   "note": "마법 스킬 탄(특성 색)"
+  },
+  {
+   "name": "ice-lance",
+   "id": "iceLance",
+   "fx": "ice/ice-lance",
+   "anchor": "centroid",
+   "loop": true,
+   "facesRight": true,
+   "note": "빙결 창"
+  },
+  {
+   "name": "heal-aoe",
+   "id": "healAoe",
+   "fx": "holy/heal-aoe",
+   "anchor": [
+    0,
+    -19
+   ],
+   "fps": 15,
+   "rate": 1.4,
+   "scale": 0.5,
+   "note": "아군 전체 회복"
+  },
+  {
+   "name": "divine-shield",
+   "id": "shield",
+   "fx": "holy/divine-shield",
+   "anchor": [
+    0,
+    -22
+   ],
+   "fps": 20,
+   "rate": 2,
+   "note": "보호막(한 번 재생)"
+  },
+  {
+   "name": "zap-hit",
+   "id": "zap",
+   "fx": "lightning/zap-hit",
+   "anchor": "centroid",
+   "facesRight": true,
+   "note": "번개 적중"
+  },
+  {
+   "name": "lightning-strike",
+   "id": "lightningStrike",
+   "fx": "lightning/lightning-strike",
+   "anchor": [
+    0,
+    -19
+   ],
+   "fps": 15,
+   "maxSeconds": 1.6,
+   "rate": 1.4,
+   "scale": 0.5,
+   "note": "낙뢰"
+  },
+  {
+   "name": "sword-slash",
+   "id": "slash",
+   "fx": "melee/sword-slash",
+   "gray": true,
+   "anchor": "centroid",
+   "facesRight": true,
+   "note": "베기(특성 색)"
+  },
+  {
+   "name": "double-slash",
+   "id": "doubleSlash",
+   "fx": "melee/double-slash",
+   "gray": true,
+   "anchor": "centroid",
+   "facesRight": true,
+   "note": "십자 베기(특성 색)"
+  },
+  {
+   "name": "thrust",
+   "id": "thrust",
+   "fx": "melee/thrust",
+   "gray": true,
+   "anchor": "centroid",
+   "facesRight": true,
+   "note": "찌르기(특성 색)"
+  },
+  {
+   "name": "heavy-cleave",
+   "id": "heavyCleave",
+   "fx": "melee/heavy-cleave",
+   "gray": true,
+   "anchor": "centroid",
+   "facesRight": true,
+   "note": "내려찍기(특성 색)",
+   "fps": 20,
+   "maxSeconds": 1.0,
+   "rate": 1.3
+  },
+  {
+   "name": "dagger-flurry",
+   "id": "flurry",
+   "fx": "melee/dagger-flurry",
+   "gray": true,
+   "anchor": "centroid",
+   "facesRight": true,
+   "note": "연타(특성 색)"
+  },
+  {
+   "name": "claw-swipe",
+   "id": "claw",
+   "fx": "melee/claw-swipe",
+   "gray": true,
+   "anchor": "centroid",
+   "facesRight": true,
+   "note": "할퀴기(특성 색)"
+  },
+  {
+   "name": "blunt-hit",
+   "id": "bluntHit",
+   "fx": "impacts/blunt-hit",
+   "anchor": [
+    0,
+    -22
+   ],
+   "note": "둔기 강타"
+  },
+  {
+   "name": "fire-burst",
+   "id": "fireBurst",
+   "fx": "explosions/small-explosion",
+   "anchor": [
+    0,
+    -19
+   ],
+   "fps": 15,
+   "maxSeconds": 1.4,
+   "rate": 1.3,
+   "scale": 0.5,
+   "note": "화염 폭발"
+  },
+  {
+   "name": "splash",
+   "id": "splash",
+   "fx": "water/splash",
+   "anchor": [
+    0,
+    -19
+   ],
+   "fps": 20,
+   "maxSeconds": 1.3,
+   "rate": 1.2,
+   "note": "물 튀김"
+  },
+  {
+   "name": "snowflake-burst",
+   "id": "snowBurst",
+   "fx": "ice/snowflake-burst",
+   "anchor": [
+    0,
+    -19
+   ],
+   "fps": 20,
+   "maxSeconds": 1.5,
+   "rate": 1.3,
+   "note": "빙결 폭발"
+  },
+  {
+   "name": "smite",
+   "id": "smite",
+   "fx": "holy/smite",
+   "anchor": [
+    0,
+    -19
+   ],
+   "fps": 15,
+   "maxSeconds": 1.6,
+   "rate": 1.3,
+   "scale": 0.5,
+   "note": "신성 낙인"
+  },
+  {
+   "name": "acid-splash",
+   "id": "acid",
+   "fx": "nature/acid-splash",
+   "anchor": [
+    0,
+    -19
+   ],
+   "fps": 20,
+   "maxSeconds": 1.4,
+   "rate": 1.3,
+   "note": "독 튀김"
+  },
+  {
+   "name": "tornado",
+   "id": "tornado",
+   "fx": "nature/tornado",
+   "anchor": [
+    0,
+    -19
+   ],
+   "fps": 15,
+   "rate": 1.4,
+   "scale": 0.5,
+   "note": "회오리(한 번 재생)"
+  },
+  {
+   "name": "stunned",
+   "id": "stunned",
+   "fx": "status/stunned",
+   "anchor": [
+    0,
+    -19
+   ],
+   "fps": 20,
+   "loop": true,
+   "note": "기절"
+  },
+  {
+   "name": "slowed",
+   "id": "slowed",
+   "fx": "status/slowed",
+   "anchor": [
+    0,
+    -19
+   ],
+   "fps": 20,
+   "loop": true,
+   "note": "둔화"
+  },
+  {
+   "name": "rage",
+   "id": "rage",
+   "fx": "status/rage",
+   "anchor": [
+    0,
+    -19
+   ],
+   "fps": 20,
+   "loop": true,
+   "note": "격노(자기 강화)"
+  },
+  {
+   "name": "sparkle",
+   "id": "sparkle",
+   "fx": "pickups/collect-burst",
+   "gray": true,
+   "anchor": "centroid",
+   "fps": 20,
+   "rate": 1.2,
+   "note": "회복(초록)·소환(금색)·돌진 출발(특성 색) 반짝임"
+  },
+  {
+   "name": "shadow-tendrils",
+   "id": "tendrils",
+   "fx": "shadow/shadow-tendrils",
+   "anchor": [
+    0,
+    -19
+   ],
+   "fps": 15,
+   "maxSeconds": 1.8,
+   "rate": 1.5,
+   "note": "암흑 적중"
+  },
+  {
+   "name": "flames",
+   "id": "flames",
+   "fx": "shadow/shadow-flames",
+   "gray": true,
+   "anchor": [
+    0,
+    -19
+   ],
+   "fps": 20,
+   "loop": true,
+   "note": "화상(주황)·저주(보라) 불꽃"
+  },
+  {
+   "name": "toxic-puddle",
+   "id": "toxic",
+   "fx": "nature/toxic-puddle",
+   "anchor": [
+    0,
+    -19
+   ],
+   "fps": 15,
+   "loop": true,
+   "scale": 0.5,
+   "note": "중독"
+  },
+  {
+   "name": "blizzard",
+   "id": "blizzard",
+   "fx": "ice/blizzard-vortex",
+   "anchor": [
+    0,
+    -19
+   ],
+   "fps": 15,
+   "loop": true,
+   "note": "빙결 속박"
+  }
+ ]
+}

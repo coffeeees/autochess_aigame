@@ -52,11 +52,12 @@ export type PixelTheme = keyof typeof pixelThemes;
 /** 동시에 살아 있을 수 있는 픽셀 연출 수(pixel-vfx.js limits) */
 export const pixelLimits = {
   particles: 720,
-  shots: 64,
   bursts: 48,
   chains: 24,
-  // 스프라이트 시트 연출(근접 불꽃·사망 연기)
-  sheets: 48,
+  // 스프라이트 시트 연출(적중·시전·투사체·사망 등)
+  sheets: 96,
+  // 상태이상 반복 연출(캐릭터마다 종류별 하나)
+  statuses: 64,
 } as const;
 
 export type Tone =
@@ -106,6 +107,8 @@ export type Command = PlanBase &
     | { kind: 'evade'; text: string; tone: Tone; ranged: boolean; attackKind?: string }
     | { kind: 'chainLightning'; primary: ChainTarget; chains: ChainTarget[] }
     | { kind: 'cast' | 'spawn' | 'death' }
+    /** 상태이상이 걸림(키·라벨·남은 시간 초, core vfx-events가 남김) */
+    | { kind: 'status'; key: string; label: string; duration: number }
   );
 
 /** 연출이 읽는 전투 유닛 필드 */
@@ -144,6 +147,9 @@ export interface CombatEvent {
     sourceSummon?: boolean;
     ranged?: boolean;
     attackKind?: string;
+    key?: string;
+    label?: string;
+    duration?: number;
   };
 }
 
@@ -218,6 +224,14 @@ export function plan(events: readonly CombatEvent[] | undefined, units: readonly
     else if (e.kind === 'skill' && source) out.push({ ...base, kind: 'cast' });
     else if (e.kind === 'summon' && target) out.push({ ...base, kind: 'spawn' });
     else if (e.kind === 'death' && target) out.push({ ...base, kind: 'death' });
+    else if (e.kind === 'status' && target && e.visual?.key)
+      out.push({
+        ...base,
+        kind: 'status',
+        key: e.visual.key,
+        label: e.visual.label ?? '',
+        duration: e.visual.duration ?? 0,
+      });
   }
   return out;
 }
