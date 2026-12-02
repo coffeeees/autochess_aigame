@@ -85,6 +85,8 @@ export interface ItemSettings {
   stats: ItemStats | null;
   /** null = 지금 게임 아이콘 그대로 */
   iconImage: StoredImage | null;
+  /** 관리자에서 반영한 아이콘을 지우고 기본 아이콘(시안 그림 또는 SVG)으로 되돌린다 */
+  resetIcon?: boolean;
   updatedAt: number;
 }
 
@@ -92,9 +94,10 @@ export const emptyItemSettings = (itemId: string): ItemSettings => ({
   itemId,
   stats: null,
   iconImage: null,
+  resetIcon: false,
   updatedAt: 0,
 });
-export const isEmptyItemSettings = (s: ItemSettings) => !s.stats && !s.iconImage;
+export const isEmptyItemSettings = (s: ItemSettings) => !s.stats && !s.iconImage && !s.resetIcon;
 
 /** 아이콘 그림 안내(저장은 막지 않음): 정사각형이 아님, 작음, 투명 배경 없음 */
 export function iconWarnings(info: {

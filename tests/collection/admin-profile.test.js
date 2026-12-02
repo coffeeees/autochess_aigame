@@ -57,7 +57,7 @@ test('설정만 바꿔도 저장할 설정이고 내보내기 v4에 profile, 잘
   a.equal(S.isEmptySettings({ ...S.emptySettings('C02'), profile: PF.gameProfile('C02') }), false);
   const profile = { ...PF.gameProfile('C02'), trait: '번개' };
   const { manifest } = await buildExport([{ ...S.emptySettings('C02'), profile }], 't');
-  a.equal(manifest.version, 4);
+  a.equal(manifest.version, 5);
   a.deepEqual(manifest.modules.characters.cards[0].profile, profile);
   a.deepEqual(
     checkRecords([{ ...S.emptySettings('C02'), profile: { ...profile, race: '외계인' } }]).map(

@@ -7,7 +7,11 @@
 // 버전 3(v0.26.0): frameImage·nameplateImage(이 캐릭터만의 카드 프레임·이름표, null = 공통 기본 그림으로 복구),
 //   그림은 cards/<ID>/frame.<확장자>·nameplate.<확장자>.
 // 버전 4(v0.26.4): profile(종족·직업·특성·성별, null = 바꾸지 않음).
+// 버전 5(v0.29.0): modules.items.items(장비 기본 능력치 stats·아이콘 iconImage·resetIcon). 그림은 items/<ID>/icon.<확장자>.
+//   캐릭터 설정이 없어도 아이템 설정만 내보낼 수 있다.
 import S, { type CardSettings, type StoredImage } from '../core/card-settings.ts';
+import IS, { type ItemSettings, type ItemStats } from '../core/item-settings.ts';
+import I from '../core/items.js';
 import C from '../core/collection.ts';
 import U, { type UnitStats } from '../core/unit-stats.ts';
 import PF, { type UnitProfile } from '../core/unit-profile.ts';
@@ -15,7 +19,7 @@ import { sha256 } from './bakedCards.ts';
 import { makeZip, type ZipEntry } from './zip.ts';
 
 export const EXPORT_FORMAT = 'autochess-admin-export';
-export const EXPORT_VERSION = 4;
+export const EXPORT_VERSION = 5;
 
 const ext = { png: 'png', jpeg: 'jpg', webp: 'webp' } as const;
 
@@ -44,6 +48,14 @@ export interface ExportedCard {
   imageTransform: CardSettings['imageTransform'] | null;
   updatedAt: string;
 }
+export interface ExportedItem {
+  itemId: string;
+  originalName: string; // 장비 이름(확인용)
+  stats: ItemStats | null; // null = 기본 능력치 바꾸지 않음, 객체 = 그 장비의 기본 능력치 전체
+  iconImage: ExportedImage | null; // null = 아이콘 바꾸지 않음
+  resetIcon: boolean; // true = 반영한 아이콘을 지우고 기본 아이콘으로
+  updatedAt: string;
+}
 export interface ExportManifest {
   format: typeof EXPORT_FORMAT;
   version: typeof EXPORT_VERSION;
@@ -51,13 +63,13 @@ export interface ExportManifest {
   exportedAt: string;
   gameVersion: string;
   note: string;
-  modules: { characters: { cards: ExportedCard[] } };
+  modules: { characters: { cards: ExportedCard[] }; items?: { items: ExportedItem[] } };
   /** 나눠 받은 파일이면 몇 번째인지(v0.26.1). 파일마다 독립적으로 가져올 수 있다 */
   part?: { index: number; total: number };
 }
 
 export type ImageEncoder = (
-  slot: 'background' | 'character' | 'thumbnail' | 'frame' | 'nameplate',
+  slot: 'background' | 'character' | 'thumbnail' | 'frame' | 'nameplate' | 'icon',
   img: StoredImage,
 ) => Promise<StoredImage>;
 
@@ -105,6 +117,28 @@ export function checkRecords(records: CardSettings[]): ExportProblem[] {
   return out;
 }
 
+/** 내보내기 전 검사(아이템): 장비 ID, 능력치, 그림 크기 정보 */
+export function checkItems(records: ItemSettings[]): ExportProblem[] {
+  const out: ExportProblem[] = [];
+  for (const r of records) {
+    if (!IS.isItemId(r.itemId)) {
+      out.push({ characterId: r.itemId, field: 'ID', message: '없는 장비' });
+      continue;
+    }
+    if (r.stats)
+      for (const [k, m] of Object.entries(IS.checkItemStats(r.stats)))
+        out.push({ characterId: r.itemId, field: k, message: m });
+    const img = r.iconImage;
+    if (img && (!img.blob || !(img.width > 0) || !(img.height > 0) || img.size > S.limits.maxBytes))
+      out.push({
+        characterId: r.itemId,
+        field: '아이콘',
+        message: '그림 정보가 잘못됨(다시 등록해 주세요)',
+      });
+  }
+  return out;
+}
+
 /** 저장된 카드 설정들 → ZIP 하나(줄이지 않음·나누지 않음). 검사에 걸리면 예외(ExportError) */
 export async function buildExport(
   records: CardSettings[],
@@ -122,7 +156,7 @@ export async function buildExport(
 export async function buildExportParts(
   records: CardSettings[],
   gameVersion: string,
-  opts: { now?: Date; maxPartBytes?: number; encode?: ImageEncoder } = {},
+  opts: { now?: Date; maxPartBytes?: number; encode?: ImageEncoder; items?: ItemSettings[] } = {},
 ): Promise<{
   parts: { zip: Uint8Array; manifest: ExportManifest }[];
   manifest: ExportManifest;
@@ -130,14 +164,22 @@ export async function buildExportParts(
 }> {
   const now = opts.now ?? new Date();
   const maxPartBytes = opts.maxPartBytes ?? Infinity;
-  const problems = checkRecords(records);
+  const itemRecords = (opts.items ?? [])
+    .filter((r) => IS.isItemId(r.itemId) && !IS.isEmptyItemSettings(r))
+    .sort((a, b) => a.itemId.localeCompare(b.itemId));
+  const problems = [...checkRecords(records), ...checkItems(opts.items ?? [])];
   if (problems.length) throw new ExportError(problems);
   const sorted = [...records]
     .filter((r) => S.isCharacterId(r.characterId))
     .sort((a, b) => a.characterId.localeCompare(b.characterId));
   let sourceBytes = 0;
   // 캐릭터별로 카드 정보와 그림 파일을 만든다
-  const groups: { card: ExportedCard; entries: ZipEntry[]; bytes: number }[] = [];
+  const groups: {
+    card?: ExportedCard;
+    item?: ExportedItem;
+    entries: ZipEntry[];
+    bytes: number;
+  }[] = [];
   for (const r of sorted) {
     const entries: ZipEntry[] = [];
     const image = async (
@@ -179,6 +221,40 @@ export async function buildExportParts(
     };
     groups.push({ card, entries, bytes: entries.reduce((n, e) => n + e.data.length, 0) });
   }
+  // 장비마다 능력치·아이콘(그림은 items/<ID>/icon.<확장자>)
+  for (const r of itemRecords) {
+    const entries: ZipEntry[] = [];
+    let iconImage: ExportedImage | null = null;
+    if (r.iconImage) {
+      const original = r.iconImage;
+      sourceBytes += original.size;
+      const img = opts.encode ? await opts.encode('icon', original) : original;
+      const file = `items/${r.itemId}/icon.${ext[img.format]}`;
+      const data = new Uint8Array(await img.blob.arrayBuffer());
+      entries.push({ name: file, data });
+      const hash = await sha256(img.blob);
+      const sourceHash = img === original ? hash : await sha256(original.blob);
+      iconImage = {
+        file,
+        format: img.format,
+        width: img.width,
+        height: img.height,
+        size: data.length,
+        sha256: hash,
+        ...(sourceHash !== hash ? { sourceSha256: sourceHash } : {}),
+        originalName: img.name,
+      };
+    }
+    const item: ExportedItem = {
+      itemId: r.itemId,
+      originalName: (I.byId(r.itemId) as { name: string }).name,
+      stats: r.stats ? IS.normalizeItemStats(r.stats) : null,
+      iconImage,
+      resetIcon: !iconImage && !!r.resetIcon,
+      updatedAt: new Date(r.updatedAt || now.getTime()).toISOString(),
+    };
+    groups.push({ item, entries, bytes: entries.reduce((n, e) => n + e.data.length, 0) });
+  }
   // 캐릭터 단위로 파일 나누기(한 캐릭터가 한도보다 크면 그 캐릭터만 한 파일)
   const buckets: (typeof groups)[] = [];
   let cur: typeof groups = [];
@@ -194,24 +270,33 @@ export async function buildExportParts(
     curBytes += g.bytes;
   }
   buckets.push(cur);
-  const base = (cards: ExportedCard[]): ExportManifest => ({
+  const cardsOf = (g: typeof groups) => g.flatMap((x) => (x.card ? [x.card] : []));
+  const itemsOf = (g: typeof groups) => g.flatMap((x) => (x.item ? [x.item] : []));
+  const base = (cards: ExportedCard[], items: ExportedItem[]): ExportManifest => ({
     format: EXPORT_FORMAT,
     version: EXPORT_VERSION,
     schemaVersion: EXPORT_VERSION,
     exportedAt: now.toISOString(),
     gameVersion,
-    note: '각 캐릭터 항목은 그 캐릭터의 전체 상태다(그림 null = 그림 없음/기본 그림, stats null = 능력치 그대로). 들어 있지 않은 캐릭터는 바꾸지 않는다.',
-    modules: { characters: { cards } },
+    note: '각 캐릭터 항목은 그 캐릭터의 전체 상태다(그림 null = 그림 없음/기본 그림, stats null = 능력치 그대로). 들어 있지 않은 캐릭터는 바꾸지 않는다. 장비 항목은 stats null = 능력치 그대로, iconImage null = 아이콘 그대로(resetIcon이면 기본 아이콘으로), 들어 있지 않은 장비는 바꾸지 않는다.',
+    modules: { characters: { cards }, items: { items } },
   });
   const enc = new TextEncoder();
   const total = buckets.length;
   const parts = buckets.map((bucket, i) => {
-    const cards = bucket.map((g) => g.card);
+    const cards = cardsOf(bucket);
+    const items = itemsOf(bucket);
     const manifest: ExportManifest = {
-      ...base(cards),
+      ...base(cards, items),
       ...(total > 1 ? { part: { index: i + 1, total } } : {}),
     };
-    const readme = applyGuide(cards, gameVersion, now, total > 1 ? { index: i + 1, total } : null);
+    const readme = applyGuide(
+      cards,
+      gameVersion,
+      now,
+      total > 1 ? { index: i + 1, total } : null,
+      items,
+    );
     const entries: ZipEntry[] = [
       { name: 'manifest.json', data: enc.encode(JSON.stringify(manifest, null, 2) + '\n') },
       { name: 'README_APPLY.md', data: enc.encode(readme) },
@@ -219,7 +304,7 @@ export async function buildExportParts(
     ];
     return { zip: makeZip(entries, now), manifest };
   });
-  return { parts, manifest: base(groups.map((g) => g.card)), sourceBytes };
+  return { parts, manifest: base(cardsOf(groups), itemsOf(groups)), sourceBytes };
 }
 
 export class ExportError extends Error {
@@ -234,6 +319,7 @@ function applyGuide(
   gameVersion: string,
   now: Date,
   part: { index: number; total: number } | null = null,
+  items: ExportedItem[] = [],
 ) {
   const row = (c: ExportedCard) => {
     const parts = [
@@ -252,13 +338,24 @@ function applyGuide(
     '# AUTOCHESS 관리자 내보내기 — 적용 안내',
     '',
     `- 내보낸 시각: ${now.toLocaleString('ko-KR')} · 게임 버전 ${gameVersion} · 형식 autochess-admin-export v${EXPORT_VERSION}`,
-    `- 캐릭터 ${cards.length}명`,
+    `- 캐릭터 ${cards.length}명 · 장비 ${items.length}개`,
     ...(part
       ? [
           `- **나눠 받은 파일 ${part.index}/${part.total}**: 용량 때문에 캐릭터 단위로 나눴습니다. 같은 시각에 받은 ${part.total}개 파일을 모두 첨부해 주세요(순서 무관).`,
         ]
       : []),
     ...cards.map(row),
+    ...items.map(
+      (it) =>
+        `- ${it.itemId} ${it.originalName}: ${
+          [
+            it.stats ? `기본 능력치 ${I.statsText(it.stats) || '없음'}` : '',
+            it.iconImage ? '아이콘 그림' : it.resetIcon ? '아이콘 기본으로' : '',
+          ]
+            .filter(Boolean)
+            .join(', ') || '바꾸지 않음'
+        }`,
+    ),
     '',
     '## 적용 방법',
     '',
@@ -277,6 +374,8 @@ function applyGuide(
     '- 그림 원본: `assets-src/images/cards/<id>/`',
     '- 기본 능력치 반영본(원본과 다른 키만): `src/core/data/unit-stat-overrides.generated.js`',
     '- 캐릭터 설정(종족·직업·특성·성별) 반영본(원본과 다른 항목만): `src/core/data/unit-profile-overrides.generated.js`',
+    '- 장비 기본 능력치 반영본(원본과 다른 장비만, 표시 문구는 자동): `src/core/data/item-stat-overrides.generated.js`',
+    '- 장비 아이콘: 원본 `assets-src/images/items/custom/<id>.<확장자>`, 배포본 128px 투명 PNG `public/assets/items/custom/<id>.png`, 반영본 `src/ui/art/item-icons.generated.ts`',
     '',
     '## 적용 뒤',
     '',
