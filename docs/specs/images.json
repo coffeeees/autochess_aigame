@@ -53,6 +53,51 @@
     ],
     "mode": "lossless"
   },
+  "items/ib01.png": {
+    "source": "assets-src/images/items/ib01.png",
+    "sourceSha256": "0b6741879600e6a821fd7887412252fe8a81118f5179c7d5b279a4c5d9901682",
+    "size": [
+      1254,
+      1254
+    ],
+    "mode": "icon"
+  },
+  "items/ib02.png": {
+    "source": "assets-src/images/items/ib02.png",
+    "sourceSha256": "5a259959e18b749963069441e955fe58d0a53bc45d072211b7c78e55e3cecf6c",
+    "size": [
+      1254,
+      1254
+    ],
+    "mode": "icon"
+  },
+  "items/ib03.png": {
+    "source": "assets-src/images/items/ib03.png",
+    "sourceSha256": "51cabca9d55b8e366ac78b4ec0f04a1c552c710685f84859e8dcb4ef10a5f020",
+    "size": [
+      1254,
+      1254
+    ],
+    "mode": "icon"
+  },
+  "items/ib05.png": {
+    "source": "assets-src/images/items/ib05.png",
+    "sourceSha256": "9417ed46cfbc2af282ae8813b477c32e0ca95b2819d71117dd90c61a7c992ac9",
+    "size": [
+      1254,
+      1254
+    ],
+    "mode": "icon"
+  },
+  "items/ib07.png": {
+    "source": "assets-src/images/items/ib07.png",
+    "sourceSha256": "d2fff7ed3721ed74df732d94b6d6bdfddf084231d091481659b29a5003ddb044",
+    "size": [
+      1254,
+      1254
+    ],
+    "mode": "icon"
+  },
   "vfx/acid-splash.webp": {
     "source": "assets-src/images/vfx/acid-splash.png",
     "sourceSha256": "8d26fed4eb128dd6d89efc998135f636722ba97b42a0ac462f2df7f93431bfb4",
